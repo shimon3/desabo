@@ -1,0 +1,20 @@
+{
+  // Désabo — config Cloudflare Workers
+  "name": "desabo",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+
+  // Point 6 — synchronisation entre appareils.
+  // Crée le KV :  npx wrangler kv namespace create DESABO
+  // puis colle l'id affiché ci-dessous à la place de REMPLACE_PAR_ID_KV.
+  "kv_namespaces": [{ "binding": "KV", "id": "REMPLACE_PAR_ID_KV" }],
+
+  // Point 7 — navigateur headless (Browser Run) pour les pages de désinscription.
+  "browser": { "binding": "BROWSER" },
+
+  // Point 12 — les routes /api refusent tout tant que Cloudflare Access ne protège pas le site.
+  "vars": { "REQUIRE_ACCESS": "true" },
+
+  "observability": { "enabled": true }
+}

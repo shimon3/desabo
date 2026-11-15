@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Désabo — Résilier ce que je n'utilise pas</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="vendor/msal-browser.min.js" defer></script>
+<script src="vendor/xlsx.full.min.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap hdr">
+    <div>
+      <h1>Désabo</h1>
+      <p data-he="הפלטפורמה שלך לאתר את כל המנויים (ניוזלטרים, שירותים בתשלום) ולהתנתק מהם — אחד אחד או הכול ביחד.">Ta plateforme pour repérer tout ce à quoi tu es abonné (newsletters, services payants) et t'en désinscrire — un par un ou tout d'un coup.</p>
+    </div>
+    <div class="hdr-r">
+      <div class="lang" id="langSw"><button data-l="fr">FR</button><button data-l="he">עב</button></div>
+      <div id="secBadge" class="sec"></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="stats">
+    <div class="stat"><b id="sMonthly">₪0</b><span data-he="עלות חודשית של מנויים פעילים">coût mensuel des abonnements actifs</span></div>
+    <div class="stat"><b id="sSaved">₪0</b><span data-he="נחסך מאז הביטולים">économisé depuis tes résiliations</span></div>
+    <div class="stat"><b id="sDue">0</b><span data-he="מועדים ב-7 הימים הקרובים">échéances dans les 7 jours</span></div>
+    <div class="stat"><b id="sTotal">0</b><span data-he="שולחים / שירותים שאותרו">expéditeurs / services repérés</span></div>
+  </div>
+
+  <div id="alerts"></div>
+
+  <nav class="tabs" id="tabs">
+    <a href="#scanner" data-v="scanner" data-he="1 · סריקת תיבה">1 · Scanner les mails</a>
+    <a href="#releve" data-v="releve" data-he="2 · דף חיובים">2 · Relevé de carte</a>
+    <a href="#payants" data-v="payants" data-he="3 · מנויים בתשלום">3 · Abonnements payants</a>
+    <a href="#echeances" data-v="echeances" data-he="4 · מועדים">4 · Échéances</a>
+    <a href="#mails" data-v="mails" data-he="5 · מכתבי ביטול">5 · Mails de résiliation</a>
+    <a href="#suivi" data-v="suivi" data-he="6 · מעקב וחיסכון">6 · Suivi & économies</a>
+    <a href="#reglages" data-v="reglages" data-he="7 · הגדרות">7 · Réglages</a>
+    <a href="#outils" data-v="outils" data-he="8 · כלים וזכויות">8 · Outils & droit</a>
+  </nav>
+
+  <!-- 1 SCANNER -->
+  <section class="view" id="v-scanner">
+    <div class="card">
+      <div class="row">
+        <div class="grow">
+          <h2 data-he="חיבור תיבות דואר">Connexion des boîtes mail</h2>
+          <div class="muted" data-he="הטוקן נשאר בדפדפן שלך בלבד. אף שרת לא קורא את המיילים שלך.">Ton token reste uniquement dans ton navigateur : aucun serveur ne lit tes mails.</div>
+        </div>
+      </div>
+      <div class="conn">
+        <div class="conn-box">
+          <div class="row"><b class="grow">Gmail</b><span id="gState" class="pill p-off"></span></div>
+          <div class="row" style="margin-top:8px">
+            <button class="primary" id="gLogin" data-he="התחברות ל-Gmail">Se connecter à Gmail</button>
+            <button id="gLogout" class="hidden" data-he="התנתקות">Déconnexion</button>
+          </div>
+        </div>
+        <div class="conn-box">
+          <div class="row"><b class="grow">Outlook / Hotmail / Microsoft 365</b><span id="oState" class="pill p-off"></span></div>
+          <div class="row" style="margin-top:8px">
+            <button class="primary" id="oLogin" data-he="התחברות ל-Outlook">Se connecter à Outlook</button>
+            <button id="oLogout" class="hidden" data-he="התנתקות">Déconnexion</button>
+          </div>
+        </div>
+      </div>
+      <div id="connStatus"></div>
+      <div class="muted small" data-he="צריך Client ID? ראה לשונית הגדרות.">Il te faut un Client ID ? Voir l'onglet <a href="#reglages">Réglages</a>.</div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div class="grow">
+          <h2 data-he="סריקת התיבה">Analyser ta boîte</h2>
+          <div class="muted" data-he="מחפש ניוזלטרים, פרסומות, קבלות, חשבוניות, חידושים ותקופות ניסיון, ומקבץ לפי שולח.">Cherche newsletters, promos, reçus, factures, renouvellements et fins d'essai, puis regroupe par expéditeur.</div>
+        </div>
+        <select id="period">
+          <option value="90d" data-he="3 חודשים אחרונים">3 derniers mois</option>
+          <option value="180d" selected data-he="6 חודשים אחרונים">6 derniers mois</option>
+          <option value="365d" data-he="12 חודשים אחרונים">12 derniers mois</option>
+          <option value="730d" data-he="שנתיים">2 ans</option>
+          <option value="all" data-he="הכול (ללא הגבלת תאריך)">Tout (sans limite de date)</option>
+        </select>
+        <select id="maxScan">
+          <option value="2500" data-he="עד 2,500 מיילים">jusqu'à 2 500 mails</option>
+          <option value="10000" data-he="עד 10,000 מיילים">jusqu'à 10 000 mails</option>
+          <option value="0" data-he="הכול (איטי)">tout scanner (lent)</option>
+        </select>
+        <button class="primary" id="btnScan" data-he="התחל סריקה">Lancer l'analyse</button>
+      </div>
+      <div id="scanStatus"></div>
+      <div class="progress hidden" id="prog"><i></i></div>
+      <details><summary class="muted small" data-he="יומן טכני">Journal technique</summary><div class="log" id="log"></div></details>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <div class="chips" id="filters">
+          <span class="chip on" data-f="all" data-he="הכול">Tout</span>
+          <span class="chip" data-f="paid" data-he="בתשלום">Payants</span>
+          <span class="chip" data-f="maybe" data-he="אולי בתשלום">Payant ?</span>
+          <span class="chip" data-f="news" data-he="ניוזלטרים / פרסום">Newsletters / pub</span>
+          <span class="chip" data-f="cancel" data-he="לביטול">À résilier</span>
+          <span class="chip" data-f="keep" data-he="לשמור">À garder</span>
+          <span class="chip" data-f="done" data-he="בוצע">Faits</span>
+        </div>
+        <input type="text" id="q" class="grow" placeholder="Filtrer (nom, domaine)…" data-he-ph="סינון (שם, דומיין)…">
+      </div>
+      <div class="toolbar">
+        <label class="row tight"><input type="checkbox" id="selAll"> <span data-he="בחר הכול">Tout sélectionner</span></label>
+        <span class="muted" id="selCount"></span>
+        <span class="grow"></span>
+        <button id="bulkCancel" data-he="סמן «לביטול»">Marquer « à résilier »</button>
+        <button id="bulkKeep" data-he="סמן «לשמור»">Marquer « à garder »</button>
+        <button id="bulkDrafts" data-he="מכתבי ביטול (טיוטות)">Mails de résiliation (brouillons)</button>
+        <button id="bulkClean" data-he="ניקוי מיילים ישנים">Nettoyer les anciens mails</button>
+        <button class="danger" id="bulkUnsub" data-he="הסר את הנבחרים">Désinscrire la sélection</button>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th style="width:28px"></th><th data-he="שולח">Expéditeur</th><th class="hide-sm" data-he="מיילים">Mails</th><th class="hide-sm" data-he="אחרון">Dernier</th><th data-he="סוג">Type</th><th data-he="סכום">Montant</th><th data-he="סטטוס">Statut</th><th data-he="פעולות">Actions</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 RELEVÉ -->
+  <section class="view" id="v-releve">
+    <div class="card">
+      <h2 data-he="ייבוא דף חיובים (ישראכרט, בנק יהב, כל כרטיס)">Importer un relevé (Isracard, Bank Yahav, toute carte)</h2>
+      <div class="muted" data-he="הקובץ נקרא בדפדפן בלבד. אפשר לייבא כמה חודשים — כפילויות מסוננות. ככל שיש יותר חודשים, הזיהוי של חיובים חוזרים מדויק יותר.">Le fichier est lu uniquement dans ton navigateur. Tu peux importer plusieurs mois : les doublons sont ignorés. Plus il y a de mois, plus la détection des prélèvements récurrents est fiable.</div>
+      <div class="drop" id="drop">
+        <input type="file" id="bankFile" accept=".csv,.xlsx,.xls,.txt" multiple>
+        <div><b data-he="גרור לכאן קבצי Excel / CSV">Glisse ici tes fichiers Excel / CSV</b><br><span class="muted small" data-he="ישראכרט: אזור אישי ← פירוט עסקאות ← ייצוא לאקסל. בנק יהב: עו״ש ← תנועות ← ייצוא.">Isracard : espace perso → פירוט עסקאות → ייצוא לאקסל. Bank Yahav : עו״ש → תנועות → ייצוא.</span></div>
+      </div>
+      <div id="bankStatus"></div>
+    </div>
+    <div class="card">
+      <div class="row"><h2 class="grow" data-he="חיובים חוזרים שזוהו">Prélèvements récurrents détectés</h2><button id="bankClear" data-he="מחק את הדף המיובא">Oublier le relevé</button></div>
+      <div class="muted small" id="bankInfo"></div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th data-he="בית עסק">Commerçant</th><th data-he="תדירות">Fréquence</th><th data-he="סכום ממוצע">Montant moyen</th><th data-he="לחודש">/ mois</th><th class="hide-sm" data-he="חיוב אחרון">Dernier débit</th><th data-he="סטטוס">Statut</th><th data-he="פעולות">Actions</th></tr></thead>
+          <tbody id="bankBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 PAYANTS -->
+  <section class="view" id="v-payants">
+    <div class="card">
+      <h2 data-he="שירותים נפוצים — קישורים ישירים לביטול">Services courants — liens directs de résiliation</h2>
+      <div class="muted" data-he="סמן את מה שיש לך והזן את המחיר החודשי. מה שזוהה בתיבה או בדף החיובים מופיע ראשון.">Coche ceux que tu as et indique le prix mensuel. Ce qui a été repéré dans tes mails ou ton relevé apparaît en premier.</div>
+      <div class="toolbar mt">
+        <div class="chips" id="catChips"></div>
+        <input type="text" id="q2" class="grow" placeholder="Chercher un service…" data-he-ph="חיפוש שירות…">
+      </div>
+      <div class="grid" id="svcGrid"></div>
+    </div>
+    <div class="card">
+      <h3 data-he="הוספת שירות שלא ברשימה">Ajouter un service qui n'est pas dans la liste</h3>
+      <form id="addSvc" class="row mt">
+        <input type="text" id="addName" required placeholder="Nom (ex : salle de sport)" data-he-ph="שם (למשל: חדר כושר)">
+        <input type="email" id="addEmail" placeholder="Email du service client" data-he-ph="מייל שירות לקוחות">
+        <input type="text" id="addUrl" class="grow" placeholder="Lien compte / résiliation (optionnel)" data-he-ph="קישור לחשבון / ביטול (לא חובה)">
+        <input type="number" id="addPrice" step="0.01" min="0" placeholder="₪ / mois" data-he-ph="₪ לחודש" style="width:110px">
+        <button class="primary" type="submit" data-he="הוסף">Ajouter</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- 4 ÉCHÉANCES -->
+  <section class="view" id="v-echeances">
+    <div class="card">
+      <h2 data-he="חידושים וסיומי תקופת ניסיון">Renouvellements et fins d'essai gratuit</h2>
+      <div class="muted" data-he="מזוהים אוטומטית מהמיילים בזמן הסריקה. הוסף ליומן Google כדי לקבל תזכורת יומיים לפני.">Détectés automatiquement dans tes mails pendant l'analyse. Ajoute-les à Google Agenda pour être prévenu 2 jours avant.</div>
+      <div id="dueList" class="mt"></div>
+    </div>
+    <div class="card">
+      <h3 data-he="הוספה ידנית">Ajouter à la main</h3>
+      <form id="addDue" class="row mt">
+        <input type="text" id="dueName" required placeholder="Service" data-he-ph="שירות">
+        <select id="dueKind"><option value="trial" data-he="סוף תקופת ניסיון">Fin d'essai</option><option value="renewal" data-he="חידוש">Renouvellement</option></select>
+        <input type="date" id="dueDate" required>
+        <input type="number" id="dueAmount" step="0.01" min="0" placeholder="₪" style="width:100px">
+        <button class="primary" type="submit" data-he="הוסף">Ajouter</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- 5 MAILS -->
+  <section class="view" id="v-mails">
+    <div class="two">
+      <div class="card">
+        <h2 data-he="מחולל מכתבי ביטול">Générateur de mail de résiliation</h2>
+        <div class="muted mb" data-he="מלא פעם אחת את הפרטים שלך — הם ישמשו לכל המכתבים.">Remplis une fois tes infos : elles servent à tous les mails.</div>
+        <div class="two">
+          <label class="f"><span data-he="שם מלא">Nom complet</span><input type="text" id="meName"></label>
+          <label class="f"><span data-he="מייל החשבון">Email du compte</span><input type="email" id="meEmail"></label>
+          <label class="f"><span data-he="טלפון">Téléphone</span><input type="text" id="mePhone" placeholder="05x-xxxxxxx"></label>
+          <label class="f"><span data-he="מספר לקוח / ת.ז. (אם נדרש)">N° client / ת.ז. (si demandé)</span><input type="text" id="meId"></label>
+        </div>
+        <hr>
+        <div class="two">
+          <label class="f"><span data-he="שירות">Service</span><input type="text" id="mSvc" placeholder="Netflix, HOT…"></label>
+          <label class="f"><span data-he="מייל הנמען">Email destinataire</span><input type="email" id="mTo" placeholder="support@service.com"></label>
+          <label class="f"><span data-he="שפת המכתב">Langue du mail</span>
+            <select id="mLang"><option value="he">עברית</option><option value="fr">Français</option><option value="en">English</option></select></label>
+          <label class="f"><span data-he="סוג">Type</span>
+            <select id="mType"><option value="cancel" data-he="ביטול מנוי בתשלום">Résiliation d'abonnement payant</option><option value="unsub" data-he="הסרה מרשימת דיוור">Désinscription newsletter / pub</option><option value="gdpr" data-he="מחיקת המידע שלי">Suppression de mes données</option></select></label>
+        </div>
+      </div>
+      <div class="card">
+        <h2 data-he="תצוגה מקדימה">Aperçu</h2>
+        <label class="f"><span data-he="נושא">Objet</span><input type="text" id="mSubj"></label>
+        <label class="f mt"><span data-he="הודעה">Message</span><textarea id="mBody"></textarea></label>
+        <div class="row mt">
+          <button id="mCopy" data-he="העתק">Copier le texte</button>
+          <a class="btn" id="mGmail" href="#" target="_blank" rel="noopener" data-he="פתח ב-Gmail">Ouvrir dans Gmail</a>
+          <select id="mProvider"></select>
+          <button class="primary" id="mDraft" data-he="צור טיוטה">Créer le brouillon</button>
+        </div>
+        <div class="muted small mt" data-he="שלח מהכתובת של החשבון ושמור את המייל כהוכחה לביטול.">Envoie depuis l'adresse liée au compte et garde le mail envoyé comme preuve de résiliation.</div>
+        <div id="mStatus"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 SUIVI -->
+  <section class="view" id="v-suivi">
+    <div class="stats inner">
+      <div class="stat"><b id="kMonthly">₪0</b><span data-he="עלות חודשית נוכחית">coût mensuel actuel</span></div>
+      <div class="stat"><b id="kYearly">₪0</b><span data-he="עלות שנתית נוכחית">coût annuel actuel</span></div>
+      <div class="stat good"><b id="kSaved">₪0</b><span data-he="נחסך עד היום">économisé à ce jour</span></div>
+      <div class="stat good"><b id="kSavedYear">₪0</b><span data-he="חיסכון שנתי צפוי">économie annuelle prévue</span></div>
+    </div>
+    <div class="card">
+      <div class="row"><h2 class="grow" data-he="המנויים בתשלום שלך">Tes abonnements payants</h2><button id="exportBtn" data-he="העתק את המעקב">Copier le suivi</button></div>
+      <div class="muted small" data-he="הסכום החודשי ניתן לעריכה. מנוי שנתי נספר כ-1/12 לחודש.">Le montant mensuel est modifiable. Un abonnement annuel compte pour 1/12 par mois.</div>
+      <div class="tablewrap mt">
+        <table>
+          <thead><tr><th data-he="שירות">Service</th><th data-he="מקור">Source</th><th data-he="₪ לחודש">₪ / mois</th><th data-he="סטטוס">Statut</th><th data-he="פעולות">Actions</th></tr></thead>
+          <tbody id="trackBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div class="grow">
+          <h2 data-he="בדיקה שההסרה עבדה">Vérifier que les désinscriptions ont marché</h2>
+          <div class="muted small" data-he="מחפש מיילים שהגיעו אחרי ההסרה. מי שעדיין כותב לך — חסום אותו (מסנן שמעביר לאשפה).">Cherche les mails reçus après ta désinscription. Ceux qui t'écrivent encore : bloque-les (filtre qui envoie direct à la corbeille).</div>
+        </div>
+        <button class="primary" id="btnVerify" data-he="בדוק עכשיו">Vérifier maintenant</button>
+      </div>
+      <div id="verifyOut" class="mt"></div>
+    </div>
+  </section>
+
+  <!-- 7 RÉGLAGES -->
+  <section class="view" id="v-reglages">
+    <div class="two">
+      <div class="card">
+        <h2>Google (Gmail)</h2>
+        <label class="f"><span>Client ID OAuth</span><input type="text" id="gClient" placeholder="xxxx.apps.googleusercontent.com"></label>
+        <details class="mt"><summary data-he="איך משיגים אותו (5 דק׳)">Comment l'obtenir (5 min)</summary>
+          <ol class="steps">
+            <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> → <span data-he="פרויקט חדש «Desabo»">nouveau projet « Desabo »</span></li>
+            <li><a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API → Enable</a></li>
+            <li><a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a> : <span data-he="חיצוני, מצב Test, הוסף את הכתובת שלך ב-Test users">Externe, mode Test, ajoute ton adresse dans Test users</span></li>
+            <li><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients → Web application</a> → Authorized JavaScript origins : <code class="origin"></code></li>
+          </ol>
+        </details>
+      </div>
+      <div class="card">
+        <h2>Microsoft (Outlook)</h2>
+        <label class="f"><span>Application (client) ID</span><input type="text" id="oClient" placeholder="00000000-0000-0000-0000-000000000000"></label>
+        <details class="mt"><summary data-he="איך משיגים אותו (5 דק׳)">Comment l'obtenir (5 min)</summary>
+          <ol class="steps">
+            <li><a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">entra.microsoft.com → App registrations</a> → New registration</li>
+            <li><span data-he="סוגי חשבונות: כל חשבון ארגוני + חשבונות Microsoft אישיים">Types de comptes : comptes de toute organisation + comptes Microsoft personnels</span></li>
+            <li>Redirect URI : <b>Single-page application (SPA)</b> → <code class="origin-slash"></code></li>
+            <li><span data-he="העתק את Application (client) ID לכאן">Copie l'Application (client) ID ici</span></li>
+          </ol>
+        </details>
+      </div>
+      <div class="card">
+        <h2 data-he="מטבעות">Devises</h2>
+        <div class="muted small" data-he="להמרת סכומים במיילים לשקלים.">Pour convertir en ₪ les montants trouvés dans les mails.</div>
+        <div class="row mt">
+          <label class="f">1 $ = ₪<input type="number" step="0.01" id="rateUSD"></label>
+          <label class="f">1 € = ₪<input type="number" step="0.01" id="rateEUR"></label>
+          <label class="f">1 £ = ₪<input type="number" step="0.01" id="rateGBP"></label>
+        </div>
+      </div>
+      <div class="card">
+        <h2 data-he="סנכרון ואבטחה">Synchronisation & sécurité</h2>
+        <div id="syncInfo"></div>
+        <div class="row mt"><button id="syncNow" data-he="סנכרן עכשיו">Synchroniser maintenant</button><button id="resetAll" class="danger" data-he="מחק את כל הנתונים">Tout effacer</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 OUTILS -->
+  <section class="view" id="v-outils">
+    <div class="two">
+      <div class="card">
+        <h2 data-he="כלים בקוד פתוח ב-GitHub">Outils open source sur GitHub</h2>
+        <ul>
+          <li><a href="https://github.com/labnol/unsubscribe-gmail" target="_blank" rel="noopener">labnol/unsubscribe-gmail</a> — Google Apps Script + Sheet</li>
+          <li><a href="https://github.com/justjake/gmail-unsubscribe" target="_blank" rel="noopener">justjake/gmail-unsubscribe</a> — Apps Script</li>
+          <li><a href="https://github.com/Xatter/unsubscribe" target="_blank" rel="noopener">Xatter/unsubscribe</a> — Gmail API + List-Unsubscribe</li>
+          <li><a href="https://github.com/zbowling/gmail-ai-unsub" target="_blank" rel="noopener">zbowling/gmail-ai-unsub</a> — LLM + browser automation</li>
+          <li><a href="https://github.com/smcllns/unsubmarine" target="_blank" rel="noopener">smcllns/unsubmarine</a> — Chrome extension</li>
+        </ul>
+      </div>
+      <div class="card he" dir="rtl">
+        <h2>הזכויות שלך בישראל (עסקה מתמשכת)</h2>
+        <ul>
+          <li>לפי חוק הגנת הצרכן, ניתן לבטל עסקה מתמשכת בכתב — <b>גם בדוא"ל</b> — בטלפון או באתר.</li>
+          <li>הביטול נכנס לתוקף תוך <b>3 ימי עסקים</b> מקבלת ההודעה (6 ימי עסקים בדואר רשום).</li>
+          <li>שמור את המייל ששלחת כהוכחה. אם ממשיכים לחייב — בקש החזר ופנה לרשות להגנת הצרכן.</li>
+          <li>ספקי תקשורת (HOT, yes, פרטנר, סלקום, בזק): בקש מספר אסמכתא.</li>
+        </ul>
+        <div class="muted small">מידע כללי, לא ייעוץ משפטי.</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="i18n.js"></script>
+<script src="core.js"></script>
+<script src="gmail.js"></script>
+<script src="outlook.js"></script>
+<script src="mail.js"></script>
+<script src="views.js"></script>
+</body>
+</html>

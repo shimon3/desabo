@@ -1,0 +1,11 @@
+{
+  "name": "desabo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": { "@cloudflare/puppeteer": "2.0.0" },
+  "devDependencies": { "wrangler": "^4.162.0" }
+}
