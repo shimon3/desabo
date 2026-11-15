@@ -3,7 +3,7 @@
   "name": "desabo",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "assets": { "directory": "./", "binding": "ASSETS" }, // fichiers exclus : .assetsignore
 
   // Point 6 — synchronisation entre appareils.
   // Crée le KV :  npx wrangler kv namespace create DESABO
