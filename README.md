@@ -4,7 +4,19 @@ Site (dossier `public/`) + Worker (`src/worker.js`) qui ajoute : synchro entre a
 désinscription 1 clic côté serveur, navigateur automatique (Browser Run) et protection par Cloudflare Access.
 Sans le Worker, le site marche quand même (mode statique, données dans le navigateur).
 
-## 1. Déployer (5 min)
+## 1a. Déployer sur Cloudflare Pages (desabo.pages.dev)
+Pages → desabo → Settings → **Builds & deployments** → Edit :
+- Framework preset : **None**
+- Build command : *(vide)*
+- **Build output directory : `public`**  ← sans ça, erreur 404
+- Root directory : *(vide)*
+Puis Deployments → **Retry deployment**.
+
+Le dossier `functions/` ajoute automatiquement les routes `/api` (synchro, désinscription 1 clic serveur).
+Pour la synchro : Settings → **Bindings** → Add → KV namespace → nom de variable **`KV`** → choisis/crée `DESABO`.
+Le navigateur automatique (Browser Run) n'est disponible qu'en mode Worker (1b).
+
+## 1b. Ou déployer en Worker (toutes les fonctions, dont le navigateur automatique)
 ```bash
 cd desabo2
 npm install

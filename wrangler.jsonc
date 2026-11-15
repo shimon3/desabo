@@ -14,7 +14,7 @@
   "browser": { "binding": "BROWSER" },
 
   // Point 12 — les routes /api refusent tout tant que Cloudflare Access ne protège pas le site.
-  "vars": { "REQUIRE_ACCESS": "true" },
+  "vars": { "REQUIRE_ACCESS": "true" }, // toute autre valeur que "false" = Access obligatoire
 
   "observability": { "enabled": true }
 }
