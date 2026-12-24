@@ -8,7 +8,11 @@
     stage: {candidate:["Indice à confirmer","מועמד לבדיקה"],confirmed:["Compte confirmé","חשבון מאומת"],planned:["Action planifiée","פעולה מתוכננת"],requested:["Demande envoyée par moi","בקשה נשלחה על ידי"],complete:["Terminé (confirmé par moi)","הושלם (אישרתי)"],dismissed:["Écarté","הוסר מהרשימה"]},
     priority: {normal:["Normale","רגילה"],high:["Haute","גבוהה"],critical:["Critique","קריטית"]},
     evidence: {registration:["Inscription","הרשמה"],verification:["Vérification","אימות"],security:["Connexion / sécurité","כניסה / אבטחה"],billing:["Facturation (indice faible)","חיוב (ראיה חלשה)"],manual:["Ajout manuel","נוסף ידנית"]},
-    providers: {gmail:["Gmail","Gmail"],outlook:["Outlook","Outlook"],manual:["Manuel","ידני"]}
+    providers: {gmail:["Gmail","Gmail"],outlook:["Outlook","Outlook"],manual:["Manuel","ידני"]},
+    authMethod:{unknown:["Inconnue","לא ידועה"],password:["Mot de passe propre au service","סיסמה של השירות"],google:["Connexion Google","כניסת Google"],microsoft:["Connexion Microsoft","כניסת Microsoft"],apple:["Connexion Apple","כניסת Apple"],other:["Autre / SSO","אחר / SSO"]},
+    mfa:{unknown:["À vérifier","לבדיקה"],enabled:["Activée","מופעל"],disabled:["Désactivée","כבוי"],na:["Non applicable","לא רלוונטי"]},
+    access:{unknown:["Inconnu","לא ידוע"],review:["À vérifier","לבדיקה"],retained:["Accès conservé volontairement","נשמר בכוונה"],revoked:["Révocation confirmée par moi","ביטול אושר על ידי"],na:["Aucun / non applicable","אין / לא רלוונטי"]},
+    checks:{recovery:["Récupération et méthode de connexion vérifiées","שחזור ושיטת כניסה נבדקו"],data:["Données nécessaires sauvegardées (si applicable)","נתונים חשובים גובו (אם רלוונטי)"],billing:["Abonnement et facturation vérifiés","מנוי וחיוב נבדקו"],permissions:["Autorisations tierces vérifiées","הרשאות צד שלישי נבדקו"],newLogin:["Nouvelle connexion testée avant de retirer l’ancienne","כניסה חדשה נבדקה לפני הסרת הישנה"]}
   };
   const L = (group, k) => T(...(label[group][k] || [k,k]));
   const choice = (group, selected, all=false) => (all ? '<option value="">'+esc(T("Tous","הכול"))+'</option>' : "") +
@@ -36,7 +40,7 @@
       const due=r.due ? '<small class="'+(I.pending(r)&&r.due<=I.today()?"identity-overdue":"muted")+'">'+esc(r.due)+'</small>' : "";
       return '<tr><td class="sender"><b>'+esc(r.name)+'</b><small>'+esc(r.domain)+'</small><br><small>'+esc(r.mailbox)+'</small></td>'+
         '<td>'+evidence+'<br><small class="muted">'+esc(r.providers.map(k=>L("providers",k)).join(" · "))+' · '+esc(r.lastSeen?fmtDate(r.lastSeen):"—")+'</small></td>'+
-        '<td><span class="pill '+priority+'">'+esc(L("priority",r.priority))+'</span></td>'+
+        '<td><span class="pill '+priority+'">'+esc(L("priority",r.priority))+'</span>'+(r.authMethod&&r.authMethod!=="unknown"?'<br><small>'+esc(L("authMethod",r.authMethod))+'</small>':"")+(r.access&&r.access!=="unknown"?'<br><small>'+esc(L("access",r.access))+'</small>':"")+'</td>'+
         '<td><b>'+esc(L("action",r.action))+'</b><br><small>'+esc(L("stage",r.stage))+'</small>'+(r.target?'<br><small>'+esc(r.target)+'</small>':"")+'<br>'+due+'</td>'+
         '<td><button type="button" data-identity-edit="'+esc(r.id)+'" '+(busy?"disabled":"")+'>'+esc(T("Gérer","ניהול"))+'</button></td></tr>';
     }).join(""):'<tr><td colspan="5" class="empty">'+esc(T("Aucun compte dans ce filtre. Lance une recherche ou ajoute un compte manuellement.","אין חשבונות בסינון זה. הפעל סריקה או הוסף חשבון ידנית."))+'</td></tr>';
@@ -77,6 +81,11 @@
       '<label class="f">'+esc(T("Priorité","עדיפות"))+'<select id="ipPriority">'+choice("priority",r.priority)+'</select></label>'+
       field(T("Échéance (facultative)","מועד (אופציונלי)"),"ipDue","date",r.due)+
       '</div>'+field(T("Nouvelle adresse (migration seulement)","כתובת חדשה (העברה בלבד)"),"ipTarget","email",r.target)+
+      '<h3>'+esc(T("Connexion et contrôle de sécurité","כניסה ואבטחה"))+'</h3><div class="identity-form-grid">'+
+      '<label class="f">'+esc(T("Méthode de connexion","שיטת כניסה"))+'<select id="ipAuthMethod">'+choice("authMethod",r.authMethod||"unknown")+'</select></label>'+
+      '<label class="f">'+esc(T("Double authentification","אימות דו-שלבי"))+'<select id="ipMfa">'+choice("mfa",r.mfa||"unknown")+'</select></label>'+
+      '<label class="f">'+esc(T("Autorisations tierces","הרשאות צד שלישי"))+'<select id="ipAccess">'+choice("access",r.access||"unknown")+'</select></label></div>'+
+      '<div class="identity-checks">'+I.checks.map(k=>'<label class="row"><input type="checkbox" data-id-check="'+esc(k)+'"'+((r.checks||[]).includes(k)?" checked":"")+'><span>'+esc(L("checks",k))+'</span></label>').join("")+'</div>'+
       '<div class="banner b-warn">'+esc(T("La fermeture, la migration et la révocation d'accès se font manuellement dans le service officiel. Avant toute fermeture, vérifie données, facturation, récupération et dépendances. Un changement de mail ne révoque pas forcément les connexions existantes.","סגירה, העברה וביטול הרשאות ידניים באתר הרשמי. לפני סגירה בדוק נתונים, תשלומים, שחזור ותלויות. שינוי כתובת אינו מבטל בהכרח חיבורים קיימים."))+'</div>'+
       '<label class="row"><input type="checkbox" id="ipVerified"><span>'+esc(T("J’ai confirmé l’action dans le service (obligatoire pour « Terminé » ou « Demande envoyée »).","אישרתי את הפעולה בשירות (נדרש להשלמה או בקשה שנשלחה)."))+'</span></label>'+
       '<div id="identityFormError" class="muted" role="alert"></div><div class="row"><button class="primary" type="submit">'+esc(T("Enregistrer","שמור"))+'</button><button type="button" data-identity-modal="draft">'+esc(T("Copier un modèle de demande","העתק נוסח בקשה"))+'</button>'+cancel()+'</div></form>');
@@ -98,7 +107,7 @@
       else {
         const stage=$("#ipStage").value, confirmed=$("#ipVerified").checked;
         if(stage==="requested"&&!confirmed)throw new Error("confirmation");
-        I.plan(state,f.dataset.record,{name:$("#ipName").value,action:$("#ipAction").value,stage,priority:$("#ipPriority").value,target:$("#ipTarget").value,due:$("#ipDue").value,confirmed});
+        I.plan(state,f.dataset.record,{name:$("#ipName").value,action:$("#ipAction").value,stage,priority:$("#ipPriority").value,target:$("#ipTarget").value,due:$("#ipDue").value,confirmed,authMethod:$("#ipAuthMethod").value,mfa:$("#ipMfa").value,access:$("#ipAccess").value,checks:$$("[data-id-check]:checked").map(el=>el.dataset.idCheck)});
       }
       if(persist()){notice=T("Inventaire enregistré localement.","הרשימה נשמרה מקומית.");error=false;}
       closeModal();renderIdentity();
