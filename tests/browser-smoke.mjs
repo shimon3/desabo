@@ -52,10 +52,10 @@ try{
  });
  await page.goto(origin+"/#identite");
  await page.locator("#identityTotal").waitFor();
- await page.locator('a[href="#scanner"]').click();
+ await page.locator('#tabs a[href="#scanner"]').click();
  await page.locator("#gLogin").click();
  await page.waitForFunction(()=>document.querySelector("#gState").textContent.includes("primary@example.com"));
- await page.locator('a[href="#identite"]').click();
+ await page.locator('#tabs a[href="#identite"]').click();
  await page.locator("#identityScan").click();
  await page.waitForFunction(()=>document.querySelector("#identityTotal").textContent==="2");
  assert.match(await page.locator("#identityRows").innerText(),/primary@example.com/);
