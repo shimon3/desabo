@@ -39,6 +39,10 @@
     if (/\b(receipt|invoice|payment confirmation|facture|reçu|confirmation de paiement)\b|חשבונית|קבלה|אישור תשלום/.test(s)) return "billing";
     return null;
   }
+  function validRecommendation(r) {
+    const map={secure:"secure",keep:"keep",migrate:"migrate",billing:"review",group:"review",closure:"review",review:"review"};
+    return !!r && Object.hasOwn(map,r.category) && map[r.category]===r.action && ["normal","high","critical"].includes(r.priority);
+  }
   function idFor(mailbox, domain) { return mailbox + "|" + domain; }
   function load(storage) {
     try {
@@ -62,7 +66,8 @@
           authMethod: authMethods.includes(item.authMethod) ? item.authMethod : "unknown",
           mfa: mfaStates.includes(item.mfa) ? item.mfa : "unknown",
           access: accessStates.includes(item.access) ? item.access : "unknown",
-          checks: Array.isArray(item.checks) ? [...new Set(item.checks.filter(c=>checks.includes(c)))] : []
+          checks: Array.isArray(item.checks) ? [...new Set(item.checks.filter(c=>checks.includes(c)))] : [],
+          ...(validRecommendation(item.recommendation)?{recommendation:{category:item.recommendation.category,action:item.recommendation.action,priority:item.recommendation.priority}}:{})
         };
       }
       out.lastScan = raw.lastScan && typeof raw.lastScan === "object" ? {
