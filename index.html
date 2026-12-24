@@ -37,6 +37,7 @@
   <div id="alerts"></div>
 
   <nav class="tabs" id="tabs">
+    <a href="#identite" data-v="identite" data-he="זהות דיגיטלית">Identité numérique</a>
     <a href="#scanner" data-v="scanner" data-he="1 · סריקת תיבה">1 · Scanner les mails</a>
     <a href="#releve" data-v="releve" data-he="2 · דף חיובים">2 · Relevé de carte</a>
     <a href="#payants" data-v="payants" data-he="3 · מנויים בתשלום">3 · Abonnements payants</a>
@@ -46,6 +47,101 @@
     <a href="#reglages" data-v="reglages" data-he="7 · הגדרות">7 · Réglages</a>
     <a href="#outils" data-v="outils" data-he="8 · כלים וזכויות">8 · Outils & droit</a>
   </nav>
+
+  <section class="view" id="v-identite">
+    <div class="card identity-intro">
+      <div class="row">
+        <div class="grow">
+          <h2 data-he="נהל את החשבונות הדיגיטליים שלך">Gérer mes comptes numériques</h2>
+          <p class="muted" data-he="מצא חשבונות אפשריים לפי נושא ההודעה והשולח. אשר כל מועמד לפני פעולה. לא נשמרים תוכן ההודעה, קודים או סיסמאות.">Repère les comptes possibles à partir du sujet et de l'expéditeur des messages. Confirme chaque candidat avant d'agir. Aucun contenu, code ou mot de passe n'est conservé dans cet inventaire.</p>
+        </div>
+        <span class="pill p-keep" data-he="מקומי בלבד">Local uniquement</span>
+      </div>
+      <div class="row">
+        <label class="f grow"><span>Client ID Google OAuth (lecture seule)</span><input type="text" id="identityGmailClient" autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
+        <button type="button" id="identityGmailConnect" data-he="חבר Gmail לקריאה בלבד">Connecter Gmail (lecture seule)</button>
+        <button type="button" id="identityGmailDisconnect" data-he="נתק הפעלה מקומית">Déconnecter la session locale</button>
+        <button type="button" class="primary" id="identityScan" data-he="סרוק Gmail בלבד">Rechercher mes comptes Gmail</button>
+        <button type="button" id="identityOutlookScan" data-he="סרוק Outlook (חיבור קיים)">Scanner Outlook (connexion historique)</button>
+        <button type="button" id="identityAdd" data-he="הוסף חשבון">Ajouter un compte</button>
+        <a class="btn" href="#scanner" data-he="חיבור / החלפת תיבה">Connecter Outlook (historique)</a>
+      </div>
+      <p class="muted small" id="identityGmailState"></p><p class="muted small"><a href="identity-check.html" target="_blank" rel="noopener">Test Gmail isolé sans stockage</a> · Outlook utilise encore les autorisations historiques, plus larges.</p>
+      <div id="identityStatus" class="hidden" role="status" aria-live="polite"></div>
+      <div id="identityProgress" class="progress hidden"><i></i></div>
+      <p id="identityLast" class="muted small"></p>
+      <div class="muted small" data-he="הסריקה מוגבלת ואינה מקיפה את כל האינטרנט. החלף חשבון וחזור על הסריקה כדי להוסיף תיבה נוספת. הנתונים נשמרים בדפדפן זה בלבד, ללא סנכרון KV.">La recherche est limitée et non exhaustive. Change de compte et relance la recherche pour ajouter une autre boîte. L'inventaire reste dans ce navigateur, sans synchronisation KV.</div>
+    </div>
+    <div class="stats inner identity-stats">
+      <div class="stat"><b id="identityTotal">0</b><span data-he="חשבונות אפשריים או מאומתים">Dossiers repérés</span></div>
+      <div class="stat"><b id="identityReview">0</b><span data-he="לאימות">À confirmer</span></div>
+      <div class="stat"><b id="identityPending">0</b><span data-he="לאבטחה, העברה, ביטול מנוי או סגירה">À traiter</span></div>
+      <div class="stat good"><b id="identityDone">0</b><span data-he="הושלמו ידנית">Terminés manuellement</span></div>
+    </div>
+    <div class="card">
+      <h2 data-he="מעקב חשבונות">Inventaire et plan d'action</h2>
+      <div id="identityReminders" role="status"></div>
+      <div class="identity-assist-panel">
+        <h3 data-he="טיפול מודרך">Traitement assisté</h3>
+        <p class="muted small" data-he="מיין כמה רשומות יחד או פתח את הרשומות שנותרו. אין פעולה חיצונית אוטומטית.">Trie plusieurs dossiers à la fois ou ouvre les fiches restantes. Aucune action externe automatique.</p>
+        <div class="row">
+          <button type="button" class="primary" id="identityTriage" data-he="מיון קבוצתי של התצוגה">Trier plusieurs dossiers</button>
+          <button type="button" id="identityNext" data-he="פתח את הרשומה הבאה">Ouvrir le prochain dossier</button>
+          <button type="button" id="identityGroups" data-he="בדוק קבוצות אפשריות">Examiner les groupes possibles</button>
+          <span id="identityAssistCount" class="muted small" role="status"></span>
+        </div>
+      </div>
+      <div class="identity-import-panel">
+        <h3 data-he="ייבוא המלצות CSV">Importer les recommandations CSV</h3>
+        <p class="muted small" data-he="רק המלצות לרשומות מקומיות תואמות. אין שינוי חשבונות או החלטות קיימות.">Seules les recommandations de dossiers locaux correspondants sont importées. Aucune décision existante ni aucun compte externe n'est modifié.</p>
+        <label class="f"><span data-he="בחר קובץ CSV מסווג">Fichier CSV classé</span><input id="identityImportFile" type="file" accept=".csv,text/csv"></label>
+        <div id="identityImportPreview" class="hidden" role="status" aria-live="polite"></div>
+        <div class="row mt hidden" id="identityImportControls">
+          <button type="button" class="primary" id="identityImportApply" data-he="ייבא המלצות בלבד">Importer les recommandations</button>
+          <button type="button" id="identityImportCancel" data-he="ביטול">Annuler</button>
+        </div>
+      </div>
+      <div class="identity-filters">
+        <label class="f"><span data-he="חיפוש">Rechercher</span><input type="text" id="identityQuery" placeholder="Service, domaine, adresse" data-he-ph="שירות, דומיין, כתובת"></label>
+        <label class="f"><span data-he="תיבה">Boîte</span><select id="identityMailbox"><option value="">Toutes</option></select></label>
+        <label class="f"><span data-he="פעולה">Action</span><select id="identityAction"></select></label>
+        <label class="f"><span data-he="מצב">État</span><select id="identityStage"></select></label>
+        <label class="f"><span data-he="עדיפות">Priorité</span><select id="identityPriority"></select></label>
+        <label class="f"><span data-he="המלצה">Recommandation</span><select id="identityRecommendation"><option value="">Toutes</option></select></label>
+      </div>
+      <div id="identityCount" class="muted small mt" aria-live="polite"></div>
+      <div class="row mt identity-batch">
+        <button type="button" id="identitySelectAll" data-he="בחר המלצות מתאימות בתצוגה">Sélectionner les recommandations de la vue</button>
+        <button type="button" id="identityUnselect" data-he="בטל בחירה">Désélectionner</button>
+        <button type="button" class="primary" id="identityBatchApply" data-he="אשר בחירה מקומית">Valider la sélection</button>
+        <span id="identitySelectionCount" class="muted small" role="status"></span>
+      </div>
+      <div class="tablewrap identity-table">
+        <table>
+          <thead><tr>
+            <th data-he="בחר">Choisir</th><th data-he="שירות ותיבה">Service et boîte</th><th data-he="ראיות">Indices</th><th data-he="עדיפות">Priorité</th><th data-he="פעולה ומצב">Action et état</th><th data-he="ניהול">Gérer</th>
+          </tr></thead>
+          <tbody id="identityRows"></tbody>
+        </table>
+      </div>
+      <div class="row mt">
+        <button type="button" id="identityExport" data-he="ייצא CSV מסונן">Exporter la vue CSV</button>
+        <button type="button" id="identityCalendar" data-he="ייצא תזכורות ליומן">Exporter les rappels (.ics)</button>
+        <button type="button" id="identityClear" data-he="נקה רשימה מקומית">Effacer l'inventaire local</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2 data-he="אבטחה והרשאות">Sécurité et autorisations</h2>
+      <p class="muted" data-he="בדוק הרשאות והתחברויות רק באתר הרשמי. הסר מנוי בתשלום לפני סגירה, אם צריך. אין מחיקה או ביטול הרשאות אוטומטיים.">Vérifie les accès et les connexions depuis les pages officielles. Résilie d'abord les éventuels abonnements payants. Aucune fermeture ni révocation n'est automatique.</p>
+      <div class="row">
+        <a class="btn" href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer" data-he="חיבורי Google">Connexions Google</a>
+        <a class="btn" href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer" data-he="אבטחת Google">Sécurité Google</a>
+        <a class="btn" href="https://passwords.google.com/checkup" target="_blank" rel="noopener noreferrer" data-he="בדיקת סיסמאות Google">Vérification des mots de passe Google</a>
+        <a class="btn" href="https://account.microsoft.com/security" target="_blank" rel="noopener noreferrer" data-he="אבטחת Microsoft">Sécurité Microsoft</a>
+        <a class="btn" href="#payants" data-he="מנויים בתשלום">Abonnements payants</a>
+      </div>
+    </div>
+  </section>
 
   <!-- 1 SCANNER -->
   <section class="view" id="v-scanner">
@@ -342,9 +438,15 @@
 
 <script src="i18n.js"></script>
 <script src="core.js"></script>
+<script src="identity.js"></script>
 <script src="gmail.js"></script>
 <script src="outlook.js"></script>
 <script src="mail.js"></script>
+<script src="identity-gmail.js"></script>
+<script src="identity-import.js"></script>
+<script src="identity-assist.js"></script>
+<script src="identity-triage.js"></script>
+<script src="identity-ui.js"></script>
 <script src="views.js"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@ const O = (function(){
   const BASE = ["User.Read","Mail.ReadWrite","Mail.Send"];
   const RULES = "MailboxSettings.ReadWrite";
   const GRAPH = "https://graph.microsoft.com/v1.0/";
-  let app = null, appCid = "", account = null;
+  let app = null, appCid = "", account = null, mailbox = "";
   async function inst(){
     const cid = (S.settings.oClient||"").trim();
     if (!cid) throw { code:"no_client", message:T("Ajoute d'abord ton Application ID Microsoft dans l'onglet Réglages.","הוסף קודם Application ID של Microsoft בלשונית הגדרות.") };
@@ -11,7 +11,7 @@ const O = (function(){
     if (!app || appCid !== cid) {
       app = new msal.PublicClientApplication({ auth:{ clientId: cid, authority:"https://login.microsoftonline.com/common", redirectUri: location.origin + "/" }, cache:{ cacheLocation:"localStorage" } });
       if (app.initialize) await app.initialize();
-      appCid = cid; account = app.getAllAccounts()[0] || null;
+      appCid = cid; account = app.getAllAccounts()[0] || null; mailbox = "";
     }
     return app;
   }
@@ -36,10 +36,10 @@ const O = (function(){
     try { const r = await a.loginPopup({ scopes: BASE, prompt:"select_account" }); account = r.account; }
     catch(e){ throw { code:"login", message: (e && e.errorMessage) || (e && e.message) || String(e) }; }
     const me = await g("me?$select=mail,userPrincipalName");
-    return { account: me.mail || me.userPrincipalName };
+    mailbox = me.mail || me.userPrincipalName || ""; return { account: mailbox };
   }
-  async function restore(){ try { await inst(); if (account) { const me = await g("me?$select=mail,userPrincipalName"); return me.mail || me.userPrincipalName; } } catch(e){} return null; }
-  function logout(){ if (app && account) { try { app.logoutPopup({ account }); } catch(e){} } account = null; }
+  async function restore(){ try { await inst(); if (account) { const me = await g("me?$select=mail,userPrincipalName"); mailbox = me.mail || me.userPrincipalName || ""; return mailbox; } } catch(e){} return null; }
+  function logout(){ if (app && account) { try { app.logoutPopup({ account }); } catch(e){} } account = null; mailbox = ""; }
 
   const hdrVal = (hs, n) => { const h = (hs||[]).find(x => x.name.toLowerCase() === n); return h ? h.value : ""; };
   let withHeaders = true;
@@ -72,6 +72,35 @@ const O = (function(){
     }
     return { read, fail: 0 };
   }
+  // Bounded, read-only search. Only the subject and sender domain reach the inventory.
+  async function scanIdentity(onEvidence, progress){
+    if (!account || !mailbox) throw new Error(T("Reconnecte Outlook.","חבר את Outlook מחדש."));
+    const source = mailbox, active = account;
+    const terms = ["welcome","account created","verify your email","verification code","security alert","password reset","invoice","receipt","bienvenue","code de vérification","facture","אימות","חשבונית","התראת אבטחה"];
+    const seen = new Set(); let read=0, failed=0, partial=false;
+    for (let i=0; i<terms.length; i++){
+      progress(i/terms.length);
+      if (account !== active || mailbox !== source) throw new Error("session changed");
+      try {
+        let url = "me/messages?$search=" + encodeURIComponent('"' + terms[i] + '"') + "&$top=100&$select=id,from,subject,receivedDateTime", count = 0;
+        while (url && count < 150){
+          if (url.startsWith("http") && new URL(url).origin !== "https://graph.microsoft.com") throw new Error("unexpected paging origin");
+          const response = await g(url);
+          if (account !== active || mailbox !== source) throw new Error("session changed");
+          for (const m of response.value||[]) {
+            if (++count>150){partial=true;break;}
+            if (!m.id || seen.has(m.id)) continue;
+            seen.add(m.id); read++;
+            const from = parseFrom(m.from && m.from.emailAddress);
+            if (from) onEvidence({mailbox:source, from:from.email, subject:m.subject||"", provider:"outlook", date:Date.parse(m.receivedDateTime)||0});
+          }
+          url = response["@odata.nextLink"] || null;
+        }
+        if (url) partial=true;
+      } catch(e){ failed++; partial=true; }
+    }
+    progress(1); return {read,failed,partial};
+  }
   async function fullMessage(id){
     const m = await g("me/messages/" + id + "?$select=internetMessageHeaders,body");
     const h = {}; (m.internetMessageHeaders||[]).forEach(x => h[x.name.toLowerCase()] = x.value);
@@ -97,5 +126,5 @@ const O = (function(){
     await pool(ids, 6, async id => { await g("me/messages/" + id + "/move", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ destinationId: dest }) }); n++; if (n % 20 === 0 && progress) progress(n/ids.length); });
     return ids.length;
   }
-  return { login, restore, logout, scan, fullMessage, draft, send, countSince, block, countFrom, clean, get connected(){ return !!account; } };
+  return { login, restore, logout, scan, scanIdentity, fullMessage, draft, send, countSince, block, countFrom, clean, get connected(){ return !!account; } };
 })();
