@@ -60,7 +60,7 @@ function show(v){
   renderView(v);
 }
 function renderView(v){
-  ({ scanner:renderSenders, releve:renderBank, payants:renderSvc, echeances:renderDue, mails:renderMailProviders, suivi:renderTrack, reglages:renderSettings })[v]?.();
+  ({ identite:renderIdentity, scanner:renderSenders, releve:renderBank, payants:renderSvc, echeances:renderDue, mails:renderMailProviders, suivi:renderTrack, reglages:renderSettings })[v]?.();
 }
 function curView(){ return (location.hash.slice(1) || "scanner"); }
 window.addEventListener("hashchange", () => show(curView()));
@@ -449,8 +449,8 @@ $("#gClient").addEventListener("change", e => { S.settings.gClient = e.target.va
 $("#oClient").addEventListener("change", e => { S.settings.oClient = e.target.value.trim(); save(); toast(T("Enregistré","נשמר")); });
 ["USD","EUR","GBP"].forEach(c => $("#rate" + c).addEventListener("change", e => { S.settings.rates[c] = +e.target.value || S.settings.rates[c]; save(); renderStats(); }));
 $("#syncNow").onclick = async () => { if (!API.kv) { toast(T("Synchro indisponible","סנכרון לא זמין")); return; } await pushState(); await pullState(); renderAll(); toast(T("Synchronisé","סונכרן")); };
-$("#resetAll").onclick = () => openModal('<h3>' + T("Tout effacer ?","למחוק הכול?") + '</h3><p>' + T("Expéditeurs, relevés, statuts et réglages seront supprimés de ce navigateur" ,"כל הנתונים יימחקו מהדפדפן") + (API.kv ? T(" et du cloud."," ומהענן.") : ".") + '</p><div class="row"><button class="danger" id="rsGo">' + T("Effacer","מחק") + '</button><button onclick="closeModal()">' + T("Annuler","ביטול") + '</button></div>');
-document.addEventListener("click", e => { if (e.target.id === "rsGo") { S = DEFAULT_STATE(); save(); if (API.kv) pushState(); closeModal(); renderAll(); } });
+$("#resetAll").onclick = () => openModal('<h3>' + T("Tout effacer ?","למחוק הכול?") + '</h3><p>' + T("Expéditeurs, relevés, statuts, réglages et inventaire local seront supprimés de ce navigateur" ,"כל הנתונים כולל רשימת הזהות יימחקו מהדפדפן") + (API.kv ? T(" et du cloud."," ומהענן.") : ".") + '</p><div class="row"><button class="danger" id="rsGo">' + T("Effacer","מחק") + '</button><button onclick="closeModal()">' + T("Annuler","ביטול") + '</button></div>');
+document.addEventListener("click", e => { if (e.target.id === "rsGo") { if (!resetIdentityLocal()) return; S = DEFAULT_STATE(); save(); if (API.kv) pushState(); closeModal(); renderAll(); } });
 $("#modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
 $("#langSw").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setLang(b.dataset.l); });
 
