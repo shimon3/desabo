@@ -31,7 +31,7 @@ try{
   const req=route.request(),u=new URL(req.url());
   if(u.origin===origin)return route.continue();
   if(u.hostname==="accounts.google.com")return route.fulfill({contentType:"application/javascript",body:'window.google={accounts:{oauth2:{initTokenClient:c=>({requestAccessToken:()=>c.callback({scope:c.scope,access_token:"mock-gmail",expires_in:3600})}),revoke:()=>{}}}}'});
-  const cors={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,OPTIONS"};
+  const cors={"access-control-allow-origin":"*","access-control-allow-headers":"authorization, consistencylevel, content-type","access-control-allow-methods":"GET,OPTIONS"};
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:cors});
   if(u.hostname==="gmail.googleapis.com" || u.hostname==="graph.microsoft.com"){
     calls.push({host:u.hostname,method:req.method(),path:u.pathname,query:u.search});
@@ -55,9 +55,12 @@ try{
  await page.locator('#tabs a[href="#scanner"]').click();
  await page.locator("#gLogin").click();
  await page.waitForFunction(()=>document.querySelector("#gState").textContent.includes("primary@example.com"));
+ await page.locator("#oLogin").click();
+ await page.waitForFunction(()=>document.querySelector("#connStatus").textContent.includes("outlook@example.com"));
  await page.locator('#tabs a[href="#identite"]').click();
  await page.locator("#identityScan").click();
- await page.waitForFunction(()=>document.querySelector("#identityTotal").textContent==="2");
+ await page.waitForFunction(()=>!document.querySelector("#identityScan").disabled);
+ assert.equal(await page.locator("#identityTotal").innerText(),"2",JSON.stringify({status:await page.locator("#identityStatus").innerText(),rows:await page.locator("#identityRows").innerText(),errors,calls:calls.map(c=>c.host+":"+c.path)}));
  assert.match(await page.locator("#identityRows").innerText(),/primary@example.com/);
  assert.match(await page.locator("#identityRows").innerText(),/outlook@example.com/);
  assert.equal(await page.locator("#identityRows tr").count(),2);
