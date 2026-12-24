@@ -5,7 +5,7 @@
 1. Dans Scanner les mails, connectez Gmail et/ou Outlook.
 2. Dans Identité numérique, cliquez sur Rechercher mes comptes. Le résultat est une liste de **candidats**, pas une preuve de compte actif.
 3. Examinez les indices et confirmez un compte (ou écartez un faux positif). Vous pouvez également ajouter un compte manuellement.
-4. Choisissez conserver, sécuriser, migrer, ou fermer. Pour une migration, saisissez la nouvelle adresse, différente de l'ancienne. Affectez une priorité, une échéance et un état.
+4. Choisissez conserver, sécuriser, migrer, ou fermer. Pour une migration, saisissez la nouvelle adresse, différente de l'ancienne. Affectez une priorité, une échéance et un état. Renseignez manuellement la méthode de connexion (SSO ou mot de passe), le statut MFA, les autorisations et la liste de vérification de sécurité. Ces données ne sont pas détectées automatiquement.
 5. Ouvrez le site officiel indépendamment, vérifiez les dépendances, les données, l'abonnement et la récupération. La demande copiée dans le presse-papiers est un modèle, **pas un envoi**. Marquez une demande envoyée ou une action terminée uniquement après vérification.
 6. Pour ajouter une autre boîte Gmail, changez de compte dans Scanner les mails et relancez le scan. Les dossiers sont séparés par boîte + domaine d'expéditeur, et une nouvelle recherche ne remplace pas les décisions existantes.
 7. Exportez la vue filtrée vers CSV ou les échéances encore ouvertes vers un fichier ICS à importer dans le calendrier de votre choix. Les échéances sont aussi affichées à l'ouverture de l'onglet.
