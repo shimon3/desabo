@@ -81,18 +81,35 @@
     <div class="card">
       <h2 data-he="מעקב חשבונות">Inventaire et plan d'action</h2>
       <div id="identityReminders" role="status"></div>
+      <div class="identity-import-panel">
+        <h3 data-he="ייבוא המלצות CSV">Importer les recommandations CSV</h3>
+        <p class="muted small" data-he="רק המלצות לרשומות מקומיות תואמות. אין שינוי חשבונות או החלטות קיימות.">Seules les recommandations de dossiers locaux correspondants sont importées. Aucune décision existante ni aucun compte externe n'est modifié.</p>
+        <label class="f"><span data-he="בחר קובץ CSV מסווג">Fichier CSV classé</span><input id="identityImportFile" type="file" accept=".csv,text/csv"></label>
+        <div id="identityImportPreview" class="hidden" role="status" aria-live="polite"></div>
+        <div class="row mt hidden" id="identityImportControls">
+          <button type="button" class="primary" id="identityImportApply" data-he="ייבא המלצות בלבד">Importer les recommandations</button>
+          <button type="button" id="identityImportCancel" data-he="ביטול">Annuler</button>
+        </div>
+      </div>
       <div class="identity-filters">
         <label class="f"><span data-he="חיפוש">Rechercher</span><input type="text" id="identityQuery" placeholder="Service, domaine, adresse" data-he-ph="שירות, דומיין, כתובת"></label>
         <label class="f"><span data-he="תיבה">Boîte</span><select id="identityMailbox"><option value="">Toutes</option></select></label>
         <label class="f"><span data-he="פעולה">Action</span><select id="identityAction"></select></label>
         <label class="f"><span data-he="מצב">État</span><select id="identityStage"></select></label>
         <label class="f"><span data-he="עדיפות">Priorité</span><select id="identityPriority"></select></label>
+        <label class="f"><span data-he="המלצה">Recommandation</span><select id="identityRecommendation"><option value="">Toutes</option></select></label>
       </div>
       <div id="identityCount" class="muted small mt" aria-live="polite"></div>
+      <div class="row mt identity-batch">
+        <button type="button" id="identitySelectAll" data-he="בחר המלצות מתאימות בתצוגה">Sélectionner les recommandations de la vue</button>
+        <button type="button" id="identityUnselect" data-he="בטל בחירה">Désélectionner</button>
+        <button type="button" class="primary" id="identityBatchApply" data-he="אשר בחירה מקומית">Valider la sélection</button>
+        <span id="identitySelectionCount" class="muted small" role="status"></span>
+      </div>
       <div class="tablewrap identity-table">
         <table>
           <thead><tr>
-            <th data-he="שירות ותיבה">Service et boîte</th><th data-he="ראיות">Indices</th><th data-he="עדיפות">Priorité</th><th data-he="פעולה ומצב">Action et état</th><th data-he="ניהול">Gérer</th>
+            <th data-he="בחר">Choisir</th><th data-he="שירות ותיבה">Service et boîte</th><th data-he="ראיות">Indices</th><th data-he="עדיפות">Priorité</th><th data-he="פעולה ומצב">Action et état</th><th data-he="ניהול">Gérer</th>
           </tr></thead>
           <tbody id="identityRows"></tbody>
         </table>
@@ -416,6 +433,7 @@
 <script src="outlook.js"></script>
 <script src="mail.js"></script>
 <script src="identity-gmail.js"></script>
+<script src="identity-import.js"></script>
 <script src="identity-ui.js"></script>
 <script src="views.js"></script>
 </body>
