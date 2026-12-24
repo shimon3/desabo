@@ -110,7 +110,7 @@
   $("#identityGroups").onclick=()=>{if(!busy)groupModal();};
   function guidePanel(r, action){
     const service=A.find(r.domain), links=A.links(r.domain,action);
-    const labelFor={account:T("Ouvrir le portail officiel","פתח אתר רשמי"),guide:T("Guide officiel","מדריך רשמי"),billing:T("Vérifier les abonnements","בדוק מנויים"),cancellation:T("Guide de résiliation","מדריך ביטול מנוי")};
+    const labelFor={account:T("Ouvrir le portail officiel","פתח אתר רשמי"),guide:T("Guide officiel","מדריך רשמי"),support:T("Assistance officielle","תמיכה רשמית"),billing:T("Vérifier les abonnements","בדוק מנויים"),cancellation:T("Guide de résiliation","מדריך ביטול מנוי")};
     const common=T("Confirme d’abord que ce compte existe et que la bonne boîte est utilisée.","ודא תחילה שהחשבון קיים ושהתיבה נכונה.");
     const steps={
       migrate:[common,T("Vérifie l’accès à la nouvelle adresse, la récupération et le mode de connexion (Google, SSO ou mot de passe).","בדוק גישה לכתובת החדשה, שחזור ושיטת כניסה."),T("Depuis le service officiel, vérifie si un changement d’adresse est possible. Préserve l’ancien accès jusqu’au test de la nouvelle connexion.","בדוק באתר הרשמי אם ניתן לשנות כתובת. שמור על הגישה הישנה עד בדיקת הכניסה החדשה.")],
@@ -122,6 +122,7 @@
     };
     return '<h3>'+esc(T("Parcours assisté","טיפול מודרך"))+'</h3>'+
       '<p class="small muted">'+esc(service?T("Service probable : ","שירות משוער: ")+service.name:T("Service non répertorié : aucun lien généré à partir de l’expéditeur. Utilise un favori ou un site officiel connu.","שירות לא מוכר: לא נוצר קישור מהשולח. השתמש בסימנייה או באתר רשמי מוכר."))+'</p>'+
+      (service?.context==="integration"?'<p class="small">'+esc(T("Un e-mail peut indiquer une intégration de formulaire plutôt qu’un compte de connexion ; vérifie les sites et formulaires avant toute modification.","הדוא״ל עשוי להעיד על שילוב טופס ולא על חשבון כניסה; בדוק אתרים וטפסים לפני שינוי."))+'</p>':service?.context==="billingIntermediary"?'<p class="small">'+esc(T("Une facture peut provenir d’un marchand utilisant ce prestataire de paiement ; identifie d’abord le véritable service.","חשבונית עשויה להגיע מסוחר המשתמש בשירות התשלומים; זהה תחילה את השירות האמיתי."))+'</p>':"")+
       (service?.sensitive?'<div class="banner b-warn">'+esc(T("Service potentiellement critique : vérifie les projets, clés, accès administrateurs et moyens de récupération avant tout changement.","שירות שעשוי להיות קריטי: בדוק פרויקטים, מפתחות, הרשאות ושחזור לפני שינוי."))+'</div>':'')+
       '<ol>'+ (steps[action]||steps.review).map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol>'+
       '<div class="row identity-guide-links">'+links.map(l=>'<a class="btn" href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+esc(labelFor[l.kind])+'</a>').join("")+'</div>'+
