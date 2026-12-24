@@ -1,12 +1,12 @@
 /* Identity workspace. All destructive actions remain manual on the provider's official site. */
 (function () {
   "use strict";
-  const I = DesaboIdentity, C = DesaboIdentityImport, A = DesaboIdentityAssist;
+  const I = DesaboIdentity, C = DesaboIdentityImport, A = DesaboIdentityAssist, B = DesaboIdentityTriage;
   const readonlyGmail=DesaboIdentityGmail.create({identity:I,fetcher:(...a)=>fetch(...a),oauth:()=>google.accounts.oauth2});
   let state = I.load(localStorage), busy = false, notice = "", error = false, scanProgress = 0;
-  let selected=new Set(), imported=null, importBaseline=null, batch=null;
+  let selected=new Set(), imported=null, importBaseline=null, batch=null, triage=null;
   const label = {
-    action: {cancelSubscription:["Résilier un abonnement","לבטל מנוי"],review:["À examiner","לבדיקה"],keep:["Conserver","לשמור"],secure:["Sécuriser","לאבטח"],migrate:["Migrer","להעביר"],delete:["Fermer le compte","לסגור חשבון"],ignore:["Faux positif","לא רלוונטי"]},
+    action: {reviewClosure:["Examiner si inutilisé","בדוק אם לא בשימוש"],reviewBilling:["Vérifier l’abonnement","בדוק מנוי"],cancelSubscription:["Résilier un abonnement","לבטל מנוי"],review:["À examiner","לבדיקה"],keep:["Conserver","לשמור"],secure:["Sécuriser","לאבטח"],migrate:["Migrer","להעביר"],delete:["Fermer le compte","לסגור חשבון"],ignore:["Faux positif","לא רלוונטי"]},
     stage: {candidate:["Indice à confirmer","מועמד לבדיקה"],confirmed:["Compte confirmé","חשבון מאומת"],planned:["Action planifiée","פעולה מתוכננת"],requested:["Demande envoyée par moi","בקשה נשלחה על ידי"],complete:["Terminé (confirmé par moi)","הושלם (אישרתי)"],dismissed:["Écarté","הוסר מהרשימה"]},
     priority: {normal:["Normale","רגילה"],high:["Haute","גבוהה"],critical:["Critique","קריטית"]},
     evidence: {registration:["Inscription","הרשמה"],verification:["Vérification","אימות"],security:["Connexion / sécurité","כניסה / אבטחה"],billing:["Facturation (indice faible)","חיוב (ראיה חלשה)"],manual:["Ajout manuel","נוסף ידנית"]},
@@ -54,6 +54,7 @@
     const groups=A.groups(list), pending=list.filter(I.pending).length;
     $("#identityNext").disabled=busy||!pending;
     $("#identityGroups").disabled=busy||!groups.length;
+    $("#identityTriage").disabled=busy||!list.some(B.eligible);
     $("#identityAssistCount").textContent=pending+T(" dossiers ouverts · "," רשומות פתוחות · ")+groups.length+T(" groupes possibles dans la vue"," קבוצות אפשריות בתצוגה");
     $("#identityCount").textContent=T("Résultats : ","תוצאות: ")+list.length;
     $("#identityRows").innerHTML=list.length?list.map(r=>{
@@ -80,7 +81,7 @@
     const records=Object.values(state.records);
     $("#identityTotal").textContent=records.length;
     $("#identityReview").textContent=records.filter(r=>r.stage==="candidate").length;
-    $("#identityPending").textContent=records.filter(r=>I.pending(r)&&["secure","migrate","cancelSubscription","delete"].includes(r.action)).length;
+    $("#identityPending").textContent=records.filter(r=>I.pending(r)&&["secure","migrate","reviewClosure","reviewBilling","cancelSubscription","delete"].includes(r.action)).length;
     $("#identityDone").textContent=records.filter(r=>r.stage==="complete").length;
     const due=I.dueRecords(state);
     $("#identityReminders").textContent=due.length?T("Actions arrivées à échéance : ","פעולות שהגיע זמנן: ")+due.length+" — "+due.slice(0,5).map(r=>r.name).join(", "):T("Aucune action arrivée à échéance.","אין פעולות שהגיע זמנן.");
@@ -98,6 +99,67 @@
       field(T("Adresse utilisée pour ce compte","כתובת המשויכת לחשבון"),"iaMailbox","email","","required maxlength=254")+
       '<div id="identityFormError" class="muted" role="alert"></div><div class="row"><button class="primary" type="submit">'+esc(T("Ajouter","הוסף"))+'</button>'+cancel()+'</div></form>');
   }
+  const triageOptions=()=>'<option value="">'+esc(T("Laisser sans décision","ללא החלטה"))+'</option>'+B.actions.map(a=>'<option value="'+esc(a)+'">'+esc(L("action",a))+'</option>').join("");
+  function triageDecisions(){
+    return $$("[data-triage-decision]").filter(el=>el.value).map(el=>({id:el.dataset.triageDecision,action:el.value}));
+  }
+  function triageSummary(){
+    const form=$("#identityTriageForm");if(!form||!triage)return;
+    const items=triageDecisions(),counts=Object.fromEntries(B.actions.map(a=>[a,items.filter(i=>i.action===a).length]));
+    $("#identityTriageSummary").textContent=B.actions.map(a=>L("action",a)+" : "+counts[a]).join(" · ")+" · "+T("Sans décision : ","ללא החלטה: ")+(triage.ids.length-items.length);
+    $("#identityTriageConfirm").checked=false;
+    $("#identityTriageSave").disabled=true;
+  }
+  function openTriage(){
+    if(busy)return;
+    const baseline=snapshot();
+    state=I.load(localStorage);
+    if(snapshot()!==baseline){notice=importError(new Error("changed"));error=true;renderIdentity();return;}
+    const all=visibleRecords(),list=all.filter(B.eligible);
+    if(!list.length){notice=T("Aucun dossier sans décision dans cette vue.","אין רשומות ללא החלטה בתצוגה זו.");error=true;renderIdentity();return;}
+    if(list.length>C.MAX_ROWS){notice=T("Réduis la vue à 2 000 dossiers maximum avant le tri.","צמצם את התצוגה ל-2,000 רשומות לכל היותר.");error=true;renderIdentity();return;}
+    triage={baseline,ids:list.map(r=>r.id)};
+    modalTitle(T("Tri groupé de la vue","מיון קבוצתי של התצוגה"),
+      '<form id="identityTriageForm" class="identity-form">'+
+      '<p>'+esc(T("Choisis une règle commune pour tous les dossiers, puis change uniquement les exceptions. Les dossiers déjà traités ou critiques sont exclus.","בחר כלל משותף לכל הרשומות, ואז שנה רק את החריגים. רשומות שטופלו או קריטיות אינן נכללות."))+'</p>'+
+      '<div class="banner b-info">'+esc(T("Dossiers éligibles : ","רשומות מתאימות: ")+list.length+T(" · Dossiers protégés dans la vue : "," · רשומות מוגנות בתצוגה: ")+(all.length-list.length))+'</div>'+
+      '<div class="row identity-triage-toolbar"><label class="f">'+esc(T("Règle commune (aucune sauvegarde immédiate)","כלל משותף (ללא שמירה מיידית)"))+'<select id="identityTriageRule">'+triageOptions()+'</select></label>'+
+      '<button type="button" id="identityTriageSetAll">'+esc(T("Appliquer à toutes les lignes","החל על כל השורות"))+'</button></div>'+
+      '<div class="identity-triage-list">'+list.map(r=>'<div class="identity-triage-item"><div><b>'+esc(r.name)+'</b><small class="muted">'+esc(r.domain+' · '+r.mailbox)+'</small>'+
+      (r.recommendation?'<small class="muted">'+esc(L("recommendation",r.recommendation.category))+'</small>':"")+'</div>'+
+      '<label class="f"><span class="small">'+esc(T("Décision locale","החלטה מקומית"))+'</span><select aria-label="'+esc(T("Décision pour ","החלטה עבור ")+r.domain+" · "+r.mailbox)+'" data-triage-decision="'+esc(r.id)+'">'+triageOptions()+'</select></label></div>').join("")+'</div>'+
+      '<div id="identityTriageSummary" role="status" class="banner b-info"></div>'+
+      '<label class="row"><input type="checkbox" id="identityTriageConfirm"><span>'+esc(T("Je confirme uniquement ces choix de tri local. Aucun compte n’est confirmé, fermé, ni aucun abonnement résilié.","אני מאשר מיון מקומי בלבד. לא מאומת או נסגר חשבון ולא מבוטל מנוי."))+'</span></label>'+
+      '<div id="identityTriageError" role="alert" class="muted"></div><div class="row"><button type="submit" id="identityTriageSave" class="primary" disabled>'+esc(T("Enregistrer les décisions locales","שמור החלטות מקומיות"))+'</button>'+cancel()+'</div></form>');
+    triageSummary();
+  }
+  $("#identityTriage").onclick=openTriage;
+  document.addEventListener("click",e=>{
+    if(e.target.id!=="identityTriageSetAll"||busy||!triage||!$("#identityTriageRule"))return;
+    const value=$("#identityTriageRule").value;
+    if(value&&!B.actions.includes(value))return;
+    for(const sel of $$("[data-triage-decision]"))sel.value=value;
+    triageSummary();
+  });
+  document.addEventListener("change",e=>{
+    if(e.target.matches("[data-triage-decision]"))triageSummary();
+    else if(e.target.id==="identityTriageConfirm")$("#identityTriageSave").disabled=!e.target.checked||!triageDecisions().length;
+    else if(e.target.id==="identityTriageRule"){$("#identityTriageConfirm").checked=false;$("#identityTriageSave").disabled=true;}
+  });
+  document.addEventListener("submit",e=>{
+    if(e.target.id!=="identityTriageForm")return;
+    e.preventDefault();if(busy||!triage||!$("#identityTriageConfirm").checked)return;
+    try{
+      if(snapshot()!==triage.baseline||JSON.stringify(visibleRecords().filter(B.eligible).map(r=>r.id))!==JSON.stringify(triage.ids))throw new Error("changed");
+      const result=B.apply(I.load(localStorage),triage.ids,triageDecisions());
+      safeCommit(result.state,triage.baseline);triage=null;selected.clear();
+      notice=result.count+T(" décisions de tri enregistrées localement. Aucun compte modifié."," החלטות מיון נשמרו מקומית. לא שונה חשבון.");error=false;
+      closeModal();renderIdentity();
+    }catch(err){
+      $("#identityTriageError").textContent=err.message==="changed"?T("Inventaire ou filtre modifié : ferme cette fenêtre et recommence le tri.","הרשימה או הסינון השתנו: סגור ופתח את המיון מחדש."):T("Choix invalide, dossier protégé ou stockage indisponible. Aucune décision enregistrée.","בחירה לא תקינה, רשומה מוגנת או אחסון לא זמין. לא נשמרו החלטות.");
+      $("#identityTriageConfirm").checked=false;$("#identityTriageSave").disabled=true;
+    }
+  });
   function groupModal(){
     const groups=A.groups(visibleRecords());
     modalTitle(T("Groupes possibles de services","קבוצות שירות אפשריות"),
@@ -115,6 +177,8 @@
     const steps={
       migrate:[common,T("Vérifie l’accès à la nouvelle adresse, la récupération et le mode de connexion (Google, SSO ou mot de passe).","בדוק גישה לכתובת החדשה, שחזור ושיטת כניסה."),T("Depuis le service officiel, vérifie si un changement d’adresse est possible. Préserve l’ancien accès jusqu’au test de la nouvelle connexion.","בדוק באתר הרשמי אם ניתן לשנות כתובת. שמור על הגישה הישנה עד בדיקת הכניסה החדשה.")],
       secure:[common,T("Vérifie les méthodes de récupération, le MFA et les sessions actives. Garde un accès de secours.","בדוק שיטות שחזור, אימות דו-שלבי וחיבורים פעילים. שמור דרך גיבוי."),T("Passe en revue les autorisations et les dépendances ; ne révoque rien à l’aveugle.","בדוק הרשאות ותלויות; אל תבטל דבר ללא בדיקה.")],
+      reviewClosure:[common,T("Vérifie si le service est encore utilisé et s’il existe un abonnement, des fichiers ou des dépendances. Ne ferme aucun compte à ce stade.","בדוק אם השירות בשימוש ואם קיים מנוי, נתונים או תלויות. אל תסגור חשבון בשלב זה.")],
+      reviewBilling:[common,T("Vérifie si un abonnement est actif, son renouvellement et les ressources concernées. Aucune résiliation à ce stade.","בדוק אם מנוי פעיל, את החידוש והמשאבים המושפעים. אין ביטול בשלב זה.")],
       cancelSubscription:[common,T("Vérifie le forfait actif, le renouvellement et les ressources affectées. Ne lance aucune suppression de compte.","בדוק מנוי פעיל, חידוש ומשאבים מושפעים. אל תמחק חשבון."),T("Si tu décides de résilier, utilise le service officiel et vérifie la confirmation avant de marquer l’action terminée.","אם החלטת לבטל, פעל באתר הרשמי ובדוק אישור לפני סימון כהושלם.")],
       delete:[common,T("Vérifie les données, la facturation et les dépendances. Ne ferme pas un compte nécessaire à un projet.","בדוק נתונים, חיובים ותלויות. אל תסגור חשבון הנחוץ לפרויקט.")],
       keep:[common,T("Vérifie l’accès et confirme que tu souhaites garder ce compte.","בדוק גישה ואשר שברצונך לשמור על החשבון.")],
@@ -198,8 +262,8 @@
       else showBillingDraft(b,message);
       return;
     }
-    if(b.dataset.identityModal==="close"){batch=null;closeModal();return;}
-    if(b.dataset.identityModal==="clear"){if(busy)return;resetImport();selected.clear();batch=null;state=I.fresh();persist();closeModal();renderIdentity();return;}
+    if(b.dataset.identityModal==="close"){batch=null;triage=null;closeModal();return;}
+    if(b.dataset.identityModal==="clear"){if(busy)return;resetImport();selected.clear();batch=null;triage=null;state=I.fresh();persist();closeModal();renderIdentity();return;}
     if(b.dataset.identityModal==="draft"){
       const form=$("#identityPlanForm"),r=form&&state.records[form.dataset.record];if(!r)return;
       const a=$("#ipAction").value,t=I.normalizeMailbox($("#ipTarget").value);
@@ -345,7 +409,7 @@
   $("#identityClear").onclick=()=>modalTitle(T("Effacer l’inventaire local ?","למחוק את הרשימה המקומית?"),'<p>'+esc(T("Cela efface la liste et les plans dans CE navigateur, pas tes comptes sur Internet.","הרשימה והתכניות יימחקו בדפדפן זה בלבד, לא החשבונות באינטרנט."))+'</p><div class="row"><button class="danger" data-identity-modal="clear">'+esc(T("Effacer","מחק"))+'</button>'+cancel()+'</div>');
   window.resetIdentityLocal=()=>{
     if(busy){toast(T("Attends la fin de la recherche d’identité.","המתן לסיום סריקת הזהות."));return false;}
-    resetImport();selected.clear();batch=null;state=I.fresh();notice="";error=false;persist();return true;
+    resetImport();selected.clear();batch=null;triage=null;state=I.fresh();notice="";error=false;persist();return true;
   };
   setInterval(()=>{if(!busy&&location.hash==="#identite")renderIdentity();},60000);
 })();

@@ -2,7 +2,7 @@
 (function (root) {
   "use strict";
   const STORAGE_KEY = "desabo:identity:v1";
-  const actions = ["review", "keep", "secure", "migrate", "cancelSubscription", "delete", "ignore"];
+  const actions = ["review", "keep", "secure", "migrate", "reviewClosure", "reviewBilling", "cancelSubscription", "delete", "ignore"];
   const stages = ["candidate", "confirmed", "planned", "requested", "complete", "dismissed"];
   const signals = ["registration", "verification", "security", "billing", "manual"];
   const authMethods = ["unknown","password","google","microsoft","apple","other"];

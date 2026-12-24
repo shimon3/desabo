@@ -111,5 +111,5 @@
     }
     return {state:next,count:list.length};
   }
-  root.DesaboIdentityImport=Object.freeze({LIMIT,MAX_ROWS,categories,parse,preview,applyImport,eligible,applyBatch});
+  root.DesaboIdentityImport=Object.freeze({LIMIT,MAX_ROWS,categories,parse,preview,applyImport,untouched,eligible,applyBatch});
 })(globalThis);

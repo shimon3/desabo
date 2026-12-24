@@ -190,6 +190,55 @@ try{
  assert.equal(afterGuide.records["outlook@example.com|vendor.example"].target,"destination@example.com");
  assert.equal(calls.length,guideCalls,"Assisted navigation and planning are local-only");
  await page.locator("#identityQuery").fill("");
+ // Bulk triage without classified CSV. Protect existing decisions, sensitive services and filters.
+ await page.evaluate(()=>{
+   const I=window.DesaboIdentity,s=I.load(localStorage);
+   for(const domain of ["unused-a.example","unused-b.example","unused-c.example","github.com","used.example"]){
+     const r=I.putEvidence(s,{mailbox:"triage@example.com",domain,provider:"gmail",subject:"Verify your email",date:1234});
+     if(domain==="used.example")I.plan(s,r.id,{name:r.name,action:"keep",stage:"candidate",priority:"normal"});
+   }
+   I.putEvidence(s,{mailbox:"othertriage@example.com",domain:"unused-a.example",provider:"gmail",subject:"Verify your email",date:1234});
+   I.save(localStorage,s);
+ });
+ await page.reload();
+ await page.waitForFunction(()=>document.querySelector("#identityTotal").textContent==="13");
+ await page.locator("#identityMailbox").selectOption("triage@example.com");
+ await page.locator("#identityTriage").click();
+ assert.equal(await page.locator("[data-triage-decision]").count(),3);
+ assert.match(await page.locator("#modalBox").innerText(),/Dossiers protégés dans la vue : 2/);
+ const beforeTriage=await page.evaluate(()=>localStorage.getItem("desabo:identity:v1"));
+ const beforeTriageCalls=calls.length;
+ assert.equal(await page.locator("#identityTriageSave").isEnabled(),false);
+ await page.locator("#identityTriageRule").selectOption("reviewClosure");
+ await page.locator("#identityTriageSetAll").click();
+ await page.locator('[data-triage-decision="triage@example.com|unused-b.example"]').selectOption("keep");
+ await page.locator('[data-triage-decision="triage@example.com|unused-c.example"]').selectOption("");
+ assert.match(await page.locator("#identityTriageSummary").innerText(),/Examiner si inutilisé : 1/);
+ assert.equal(await page.evaluate(()=>localStorage.getItem("desabo:identity:v1")),beforeTriage,"Triage preview must not save");
+ await page.locator("#identityTriageConfirm").check();
+ await page.locator("#identityTriageSave").click();
+ const triaged=JSON.parse(await page.evaluate(()=>localStorage.getItem("desabo:identity:v1")));
+ assert.equal(triaged.records["triage@example.com|unused-a.example"].action,"reviewClosure");
+ assert.equal(triaged.records["triage@example.com|unused-a.example"].stage,"candidate");
+ assert.equal(triaged.records["triage@example.com|unused-b.example"].action,"keep");
+ assert.equal(triaged.records["triage@example.com|unused-b.example"].stage,"candidate");
+ assert.equal(triaged.records["triage@example.com|unused-c.example"].action,"review");
+ assert.equal(triaged.records["triage@example.com|github.com"].action,"review");
+ assert.equal(triaged.records["triage@example.com|used.example"].action,"keep");
+ assert.equal(triaged.records["othertriage@example.com|unused-a.example"].action,"review");
+ assert.equal(triaged.records["outlook@example.com|vendor.example"].target,"destination@example.com");
+ await page.locator("#identityTriage").click();
+ assert.equal(await page.locator("[data-triage-decision]").count(),1);
+ await page.locator("#identityTriageRule").selectOption("reviewBilling");
+ await page.locator("#identityTriageSetAll").click();
+ // A change in another tab must cause the entire operation to be rejected.
+ await page.evaluate(()=>{const s=JSON.parse(localStorage.getItem("desabo:identity:v1"));s.records["triage@example.com|unused-c.example"].updatedAt=1;localStorage.setItem("desabo:identity:v1",JSON.stringify(s));});
+ await page.locator("#identityTriageConfirm").check();
+ await page.locator("#identityTriageSave").click();
+ assert.match(await page.locator("#identityTriageError").innerText(),/modifié/);
+ assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem("desabo:identity:v1"))).records["triage@example.com|unused-c.example"].action,"review");
+ await page.locator('[data-identity-modal="close"]').click();
+ assert.equal(calls.length,beforeTriageCalls,"Batch triage makes no provider calls");
  await page.locator('#langSw button[data-l="he"]').click();
  assert.equal(await page.locator("html").getAttribute("dir"),"rtl");
  await page.setViewportSize({width:390,height:844});

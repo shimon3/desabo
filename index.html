@@ -83,9 +83,10 @@
       <div id="identityReminders" role="status"></div>
       <div class="identity-assist-panel">
         <h3 data-he="טיפול מודרך">Traitement assisté</h3>
-        <p class="muted small" data-he="פתח רשומות לפי הסינון. קישורים ומדריכים ידועים בלבד; אין שינוי אוטומטי בשירותים.">Ouvre les dossiers de la vue un par un. Liens et guides connus uniquement ; aucune action externe automatique.</p>
+        <p class="muted small" data-he="מיין כמה רשומות יחד או פתח את הרשומות שנותרו. אין פעולה חיצונית אוטומטית.">Trie plusieurs dossiers à la fois ou ouvre les fiches restantes. Aucune action externe automatique.</p>
         <div class="row">
-          <button type="button" class="primary" id="identityNext" data-he="פתח את הרשומה הבאה">Ouvrir le prochain dossier</button>
+          <button type="button" class="primary" id="identityTriage" data-he="מיון קבוצתי של התצוגה">Trier plusieurs dossiers</button>
+          <button type="button" id="identityNext" data-he="פתח את הרשומה הבאה">Ouvrir le prochain dossier</button>
           <button type="button" id="identityGroups" data-he="בדוק קבוצות אפשריות">Examiner les groupes possibles</button>
           <span id="identityAssistCount" class="muted small" role="status"></span>
         </div>
@@ -444,6 +445,7 @@
 <script src="identity-gmail.js"></script>
 <script src="identity-import.js"></script>
 <script src="identity-assist.js"></script>
+<script src="identity-triage.js"></script>
 <script src="identity-ui.js"></script>
 <script src="views.js"></script>
 </body>

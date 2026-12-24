@@ -144,3 +144,13 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--
 .identity-assist-panel details{margin-top:12px;padding-top:10px;border-top:1px solid var(--border,#e2e8f0)}
 .identity-assist-panel summary{cursor:pointer;font-weight:600}
 .identity-group-item{justify-content:space-between;margin-top:8px}
+
+/* Batch triage: a rule for the whole filtered view, with individual exceptions. */
+.identity-triage-toolbar{align-items:end;flex-wrap:wrap;gap:8px}
+.identity-triage-toolbar .f{flex:1;min-width:0}
+.identity-triage-list{max-height:46vh;overflow:auto;border:1px solid var(--border,#e2e8f0);border-radius:10px}
+.identity-triage-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,0.85fr);gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--border,#e2e8f0)}
+.identity-triage-item:last-child{border-bottom:0}
+.identity-triage-item small{display:block;overflow-wrap:anywhere}
+.identity-triage-item select{max-width:100%}
+@media(max-width:560px){.identity-triage-item{grid-template-columns:1fr}.identity-triage-toolbar .f{flex-basis:100%}}
