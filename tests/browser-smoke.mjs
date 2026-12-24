@@ -119,9 +119,9 @@ try{
  await isolated.goto(origin+"/identity-check.html");
  await isolated.locator("#client").fill("123456-test.apps.googleusercontent.com");
  await isolated.locator("#connect").click();
- await isolated.waitForFunction(()=>!document.querySelector("#scan").disabled);
+ await isolated.locator("#scan:enabled").waitFor();
  await isolated.locator("#scan").click();
- await isolated.waitForFunction(()=>document.querySelector("#result").textContent.includes("1 domaines candidats"));
+ await isolated.locator("#result").getByText(/1 domaines candidats/).waitFor();
  assert.equal(await isolated.evaluate(()=>localStorage.length+sessionStorage.length),0);
  assert.ok(!(await isolated.locator("body").innerText()).includes("isolated.example"));
  await isolated.locator("#disconnect").click();
