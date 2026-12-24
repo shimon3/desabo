@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "test": "node --test tests/identity.test.js",
     "deploy": "wrangler deploy"
   },
   "dependencies": { "@cloudflare/puppeteer": "2.0.0" },
