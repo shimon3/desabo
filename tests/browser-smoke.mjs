@@ -71,6 +71,57 @@ try{
  let raw=await page.evaluate(()=>localStorage.getItem("desabo:identity:v1"));
  assert.ok(!raw.includes("123456")&&!raw.includes("sensitive snippet")&&!raw.includes("mock-gmail"));
  assert.ok(!JSON.stringify(await page.evaluate(()=>localStorage.getItem("desabo:state"))).includes("portal.example"));
+ const requestsBeforeImport=calls.length;
+ const csvHeader="domain,mailbox,categorie_proposee,action_proposee,priorite_proposee,service_probable,motif,action,stage,target";
+ const classified=[csvHeader,
+   'portal.example,primary@example.com,Sécuriser en priorité,secure,critical,Service A,"secret, <img src=x onerror=alert(1)>",delete,complete,wrong@example.com',
+   'vendor.example,outlook@example.com,Migration professionnelle à envisager,migrate,normal,Service B,ignored,delete,complete,wrong@example.com',
+   'absent.example,primary@example.com,Conserver si confirmé,keep,high,Service C,ignored,delete,complete,wrong@example.com'
+ ].join("\r\n");
+ const fixture={name:"classification.csv",mimeType:"text/csv",buffer:Buffer.from("\uFEFF"+classified)};
+ await page.locator("#identityImportFile").setInputFiles(fixture);
+ await page.locator("#identityImportApply:enabled").waitFor();
+ assert.match(await page.locator("#identityImportPreview").innerText(),/2 recommandations importables/);
+ assert.match(await page.locator("#identityImportPreview").innerText(),/1 dossiers absents/);
+ assert.equal(await page.evaluate(()=>localStorage.getItem("desabo:identity:v1")),raw,"preview must not mutate storage");
+ await page.locator("#identityImportApply").click();
+ let imported=JSON.parse(await page.evaluate(()=>localStorage.getItem("desabo:identity:v1")));
+ assert.equal(imported.records["primary@example.com|portal.example"].action,"review");
+ assert.equal(imported.records["primary@example.com|portal.example"].recommendation.category,"secure");
+ assert.ok(!JSON.stringify(imported).includes("wrong@example.com")&&!JSON.stringify(imported).includes("onerror"));
+ assert.equal(await page.locator("#identityTotal").innerText(),"2");
+ // Filtered selection cannot affect a hidden recommendation.
+ await page.locator("#identityRecommendation").selectOption("secure");
+ await page.locator("#identitySelectAll").click();
+ assert.match(await page.locator("#identitySelectionCount").innerText(),/1 sélectionnés/);
+ await page.locator("#identityBatchApply").click();
+ assert.equal(await page.locator("#identityBatchConfirm").isChecked(),false);
+ await page.locator("#identityBatchConfirm").check();
+ await page.locator("#identityBatchForm button[type=submit]").click();
+ imported=JSON.parse(await page.evaluate(()=>localStorage.getItem("desabo:identity:v1")));
+ assert.equal(imported.records["primary@example.com|portal.example"].action,"secure");
+ assert.equal(imported.records["primary@example.com|portal.example"].stage,"candidate");
+ assert.equal(imported.records["outlook@example.com|vendor.example"].action,"review");
+ await page.locator("#identityRecommendation").selectOption("migrate");
+ await page.locator("#identitySelectAll").click();
+ await page.locator("#identityBatchApply").click();
+ await page.locator("#identityBatchTarget").fill("outlook@example.com");
+ await page.locator("#identityBatchConfirm").check();
+ await page.locator("#identityBatchForm button[type=submit]").click();
+ assert.match(await page.locator("#identityBatchError").innerText(),/différente/);
+ await page.locator("#identityBatchTarget").fill("destination@example.com");
+ await page.locator("#identityBatchForm button[type=submit]").click();
+ imported=JSON.parse(await page.evaluate(()=>localStorage.getItem("desabo:identity:v1")));
+ assert.equal(imported.records["outlook@example.com|vendor.example"].action,"migrate");
+ assert.equal(imported.records["outlook@example.com|vendor.example"].target,"destination@example.com");
+ assert.equal(imported.records["outlook@example.com|vendor.example"].stage,"candidate");
+ assert.equal(calls.length,requestsBeforeImport,"CSV import and batch are local only");
+ await page.locator("#identityRecommendation").selectOption("");
+ // A repeated file cannot override the accepted decisions.
+ await page.locator("#identityImportFile").setInputFiles(fixture);
+ await page.locator("#identityImportPreview").getByText(/2 décisions protégées/).waitFor();
+ assert.equal(await page.locator("#identityImportApply").isEnabled(),false);
+ await page.locator("#identityImportCancel").click();
  await page.locator("#identityAdd").click();
  await page.locator("#iaName").fill("Manual service");
  await page.locator("#iaDomain").fill("manual.example");
@@ -95,6 +146,9 @@ try{
  await page.reload();
  await page.waitForFunction(()=>document.querySelector("#identityTotal").textContent==="3");
  assert.equal(await page.locator("#identityDone").innerText(),"1");
+ const reloaded=JSON.parse(await page.evaluate(()=>localStorage.getItem("desabo:identity:v1")));
+ assert.equal(reloaded.records["primary@example.com|portal.example"].recommendation.category,"secure");
+ assert.equal(reloaded.records["outlook@example.com|vendor.example"].action,"migrate");
  await page.locator("#identityQuery").fill("Manual service"); await page.locator("#identityRows button").click(); assert.equal(await page.locator("#ipAuthMethod").inputValue(),"google"); assert.equal(await page.locator("#ipAccess").inputValue(),"review"); assert.equal(await page.locator('[data-id-check="permissions"]').isChecked(),true); await page.locator('[data-identity-modal="close"]').click();
  await page.locator('#langSw button[data-l="he"]').click();
  assert.equal(await page.locator("html").getAttribute("dir"),"rtl");
@@ -127,5 +181,5 @@ try{
  await isolated.locator("#disconnect").click();
  assert.equal(await isolated.locator("#result").innerText(),"");
  await isolated.close();
- console.log("Browser smoke passed: Gmail + Outlook mocked scan, no provider writes, no secret persistence, manual record, migration validation, completion confirmation, reload, RTL, mobile.");
+ console.log("Browser smoke passed: mocked Gmail + Outlook scan, local CSV preview, guarded filtered batch acceptance, migration destination validation, no provider writes, no secret persistence, manual record, reload, RTL and mobile.");
 }finally{await browser.close();server.close();}
