@@ -33,3 +33,12 @@ node tests/browser-smoke.mjs
 ```
 
 Le smoke test utilise uniquement des données et API simulées. Le workflow GitHub Actions lance les tests unitaires, les vérifications syntaxiques et le test navigateur sans déployer.
+
+## Importer des recommandations et valider un groupe
+
+1. Scanner la boîte en lecture seule dans le même navigateur. L'import ne crée jamais de dossiers à partir d'un fichier et ne rapproche qu'une paire exacte boîte + domaine déjà présente.
+2. Choisir un CSV classé UTF-8 (virgule, en-tête `domain,mailbox,categorie_proposee,action_proposee,priorite_proposee`, colonnes supplémentaires tolérées). Les catégories de classement prises en charge sont les sept catégories du fichier de recommandations Désabo. Le fichier est limité à 2 Mio / 2 000 enregistrements. Les doublons exacts et commandes de fermeture ou suppression sont refusés. Les données libres, anciens états, adresses cibles, méthodes de connexion et décisions du CSV ne sont ni appliqués ni stockés.
+3. Vérifier la prévisualisation : lignes correspondantes, décisions protégées, recommandations déjà importées, dossiers absents, groupes potentiels de services. Ces groupes sont des indices et ne sont jamais fusionnés automatiquement. Confirmer l'import pour ajouter uniquement les recommandations locales aux candidats intacts.
+4. Filtrer par recommandation et sélectionner les dossiers éligibles de la vue. Valider la sélection ouvre une confirmation. Les seuls plans groupés autorisés sont conserver, sécuriser ou migrer. Pour une migration, fournir une nouvelle adresse commune qui diffère de toutes les boîtes sélectionnées à migrer. Les comptes restent au stade candidat, à confirmer individuellement.
+5. Le plan groupé ne change aucune permission, ne supprime ni n'envoie aucun message, ne résilie aucun service et ne marque aucune action comme terminée. Une décision déjà enregistrée, même manuelle, n'est jamais écrasée par l'import ou la validation groupée. Si l'inventaire change entre la prévisualisation et la validation, recommencer la sélection. Les recommandations sont persistées uniquement sous forme de catégories, actions et priorités connues dans l'inventaire local.
+6. Les recommandations de facturation, de doublon potentiel et de fermeture à envisager restent des pistes à examiner. Vérifier chaque compte sur le service officiel avant toute action réelle.
