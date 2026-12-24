@@ -58,10 +58,15 @@
         <span class="pill p-keep" data-he="מקומי בלבד">Local uniquement</span>
       </div>
       <div class="row">
-        <button type="button" class="primary" id="identityScan" data-he="סרוק תיבות מחוברות">Rechercher mes comptes</button>
+        <label class="f grow"><span>Client ID Google OAuth (lecture seule)</span><input type="text" id="identityGmailClient" autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
+        <button type="button" id="identityGmailConnect" data-he="חבר Gmail לקריאה בלבד">Connecter Gmail (lecture seule)</button>
+        <button type="button" id="identityGmailDisconnect" data-he="נתק הפעלה מקומית">Déconnecter la session locale</button>
+        <button type="button" class="primary" id="identityScan" data-he="סרוק Gmail בלבד">Rechercher mes comptes Gmail</button>
+        <button type="button" id="identityOutlookScan" data-he="סרוק Outlook (חיבור קיים)">Scanner Outlook (connexion historique)</button>
         <button type="button" id="identityAdd" data-he="הוסף חשבון">Ajouter un compte</button>
-        <a class="btn" href="#scanner" data-he="חיבור / החלפת תיבה">Connecter / changer de boîte</a>
+        <a class="btn" href="#scanner" data-he="חיבור / החלפת תיבה">Connecter Outlook (historique)</a>
       </div>
+      <p class="muted small" id="identityGmailState"></p><p class="muted small"><a href="identity-check.html" target="_blank" rel="noopener">Test Gmail isolé sans stockage</a> · Outlook utilise encore les autorisations historiques, plus larges.</p>
       <div id="identityStatus" class="hidden" role="status" aria-live="polite"></div>
       <div id="identityProgress" class="progress hidden"><i></i></div>
       <p id="identityLast" class="muted small"></p>
@@ -410,6 +415,7 @@
 <script src="gmail.js"></script>
 <script src="outlook.js"></script>
 <script src="mail.js"></script>
+<script src="identity-gmail.js"></script>
 <script src="identity-ui.js"></script>
 <script src="views.js"></script>
 </body>
