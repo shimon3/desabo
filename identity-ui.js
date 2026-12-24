@@ -1,9 +1,10 @@
 /* Identity workspace. All destructive actions remain manual on the provider's official site. */
 (function () {
   "use strict";
-  const I = DesaboIdentity;
+  const I = DesaboIdentity, C = DesaboIdentityImport;
   const readonlyGmail=DesaboIdentityGmail.create({identity:I,fetcher:(...a)=>fetch(...a),oauth:()=>google.accounts.oauth2});
   let state = I.load(localStorage), busy = false, notice = "", error = false, scanProgress = 0;
+  let selected=new Set(), imported=null, importBaseline=null, batch=null;
   const label = {
     action: {review:["À examiner","לבדיקה"],keep:["Conserver","לשמור"],secure:["Sécuriser","לאבטח"],migrate:["Migrer","להעביר"],delete:["Fermer le compte","לסגור חשבון"],ignore:["Faux positif","לא רלוונטי"]},
     stage: {candidate:["Indice à confirmer","מועמד לבדיקה"],confirmed:["Compte confirmé","חשבון מאומת"],planned:["Action planifiée","פעולה מתוכננת"],requested:["Demande envoyée par moi","בקשה נשלחה על ידי"],complete:["Terminé (confirmé par moi)","הושלם (אישרתי)"],dismissed:["Écarté","הוסר מהרשימה"]},
@@ -13,6 +14,7 @@
     authMethod:{unknown:["Inconnue","לא ידועה"],password:["Mot de passe propre au service","סיסמה של השירות"],google:["Connexion Google","כניסת Google"],microsoft:["Connexion Microsoft","כניסת Microsoft"],apple:["Connexion Apple","כניסת Apple"],other:["Autre / SSO","אחר / SSO"]},
     mfa:{unknown:["À vérifier","לבדיקה"],enabled:["Activée","מופעל"],disabled:["Désactivée","כבוי"],na:["Non applicable","לא רלוונטי"]},
     access:{unknown:["Inconnu","לא ידוע"],review:["À vérifier","לבדיקה"],retained:["Accès conservé volontairement","נשמר בכוונה"],revoked:["Révocation confirmée par moi","ביטול אושר על ידי"],na:["Aucun / non applicable","אין / לא רלוונטי"]},
+    recommendation:{secure:["Sécuriser en priorité","אבטח תחילה"],keep:["Conserver si confirmé","שמור אם אומת"],migrate:["Migration professionnelle à envisager","שקול העברה מקצועית"],billing:["Facturation / preuve insuffisante","חיוב / ראיה חלשה"],group:["Rapprocher / vérifier le signal","בדוק כפילות"],closure:["Fermeture à envisager si inutilisé","שקול סגירה אם לא בשימוש"],review:["À examiner","לבדיקה"]},
     checks:{recovery:["Récupération et méthode de connexion vérifiées","שחזור ושיטת כניסה נבדקו"],data:["Données nécessaires sauvegardées (si applicable)","נתונים חשובים גובו (אם רלוונטי)"],billing:["Abonnement et facturation vérifiés","מנוי וחיוב נבדקו"],permissions:["Autorisations tierces vérifiées","הרשאות צד שלישי נבדקו"],newLogin:["Nouvelle connexion testée avant de retirer l’ancienne","כניסה חדשה נבדקה לפני הסרת הישנה"]}
   };
   const L = (group, k) => T(...(label[group][k] || [k,k]));
@@ -27,31 +29,48 @@
     el.textContent=notice; el.className=notice ? "banner "+(error?"b-warn":"b-info") : "hidden";
     const prog=$("#identityProgress"); prog.classList.toggle("hidden",!busy); prog.firstElementChild.style.width=Math.round(scanProgress*100)+"%";
     $("#identityScan").disabled=busy; $("#identityOutlookScan").disabled=busy; $("#identityGmailConnect").disabled=busy; $("#identityGmailDisconnect").disabled=busy;
+    $("#identityImportFile").disabled=busy; $("#identityImportApply").disabled=busy||!imported||!C.preview(state,imported).matched; $("#identityImportCancel").disabled=busy;
     $("#identityGmailState").textContent=readonlyGmail.connected?T("Gmail lecture seule : ","Gmail לקריאה בלבד: ")+readonlyGmail.account:T("Gmail lecture seule non connecté.","Gmail לקריאה בלבד אינו מחובר."); $("#identityAdd").disabled=busy; $("#identityClear").disabled=busy;
   }
   const mailboxes = () => [...new Set(Object.values(state.records).map(r=>r.mailbox))].sort();
   function filters(){
-    return {query:$("#identityQuery").value, mailbox:$("#identityMailbox").value, action:$("#identityAction").value, stage:$("#identityStage").value, priority:$("#identityPriority").value};
+    return {query:$("#identityQuery").value, mailbox:$("#identityMailbox").value, action:$("#identityAction").value, stage:$("#identityStage").value, priority:$("#identityPriority").value,recommendation:$("#identityRecommendation").value};
+  }
+  function visibleRecords(){
+    const f=filters();
+    return I.select(state,f).filter(r=>!f.recommendation||(f.recommendation==="none"?!r.recommendation:r.recommendation?.category===f.recommendation));
+  }
+  function selectionStatus(list=visibleRecords()){
+    const allowed=new Set(list.filter(C.eligible).map(r=>r.id));
+    selected=new Set([...selected].filter(id=>allowed.has(id)));
+    $("#identitySelectionCount").textContent=selected.size+T(" sélectionnés / "," נבחרו / ")+allowed.size+T(" validables dans cette vue"," ניתנים לאישור בתצוגה");
+    $("#identitySelectAll").disabled=busy||allowed.size===0;
+    $("#identityUnselect").disabled=busy||selected.size===0;
+    $("#identityBatchApply").disabled=busy||selected.size===0;
   }
   function rows(){
-    const f=filters(), list=I.select(state,f);
+    const list=visibleRecords();
+    selectionStatus(list);
     $("#identityCount").textContent=T("Résultats : ","תוצאות: ")+list.length;
     $("#identityRows").innerHTML=list.length?list.map(r=>{
       const evidence=r.evidence.map(k=>'<span class="pill '+(k==="security"?"p-maybe":"p-news")+'">'+esc(L("evidence",k))+'</span>').join(" ");
       const priority=r.priority==="critical"?"p-cancel":r.priority==="high"?"p-maybe":"p-done";
       const due=r.due ? '<small class="'+(I.pending(r)&&r.due<=I.today()?"identity-overdue":"muted")+'">'+esc(r.due)+'</small>' : "";
-      return '<tr><td class="sender"><b>'+esc(r.name)+'</b><small>'+esc(r.domain)+'</small><br><small>'+esc(r.mailbox)+'</small></td>'+
+      const rec=r.recommendation;
+      const suggestion=rec?'<br><small class="identity-suggestion">'+esc(L("recommendation",rec.category))+' · '+esc(L("priority",rec.priority))+'</small>':"";
+      const check=C.eligible(r)?'<input type="checkbox" data-identity-select="'+esc(r.id)+'" aria-label="'+esc(T("Sélectionner ","בחר ")+r.domain)+'" '+(selected.has(r.id)?"checked ":"")+(busy?"disabled":"")+'>':"";
+      return '<tr><td>'+check+'</td><td class="sender"><b>' +esc(r.name)+'</b><small>'+esc(r.domain)+'</small><br><small>'+esc(r.mailbox)+'</small></td>'+
         '<td>'+evidence+'<br><small class="muted">'+esc(r.providers.map(k=>L("providers",k)).join(" · "))+' · '+esc(r.lastSeen?fmtDate(r.lastSeen):"—")+'</small></td>'+
         '<td><span class="pill '+priority+'">'+esc(L("priority",r.priority))+'</span>'+(r.authMethod&&r.authMethod!=="unknown"?'<br><small>'+esc(L("authMethod",r.authMethod))+'</small>':"")+(r.access&&r.access!=="unknown"?'<br><small>'+esc(L("access",r.access))+'</small>':"")+'</td>'+
-        '<td><b>'+esc(L("action",r.action))+'</b><br><small>'+esc(L("stage",r.stage))+'</small>'+(r.target?'<br><small>'+esc(r.target)+'</small>':"")+'<br>'+due+'</td>'+
+        '<td><b>'+esc(L("action",r.action))+'</b><br><small>'+esc(L("stage",r.stage))+'</small>'+(r.target?'<br><small>'+esc(r.target)+'</small>':"")+'<br>'+due+suggestion+'</td>'+
         '<td><button type="button" data-identity-edit="'+esc(r.id)+'" '+(busy?"disabled":"")+'>'+esc(T("Gérer","ניהול"))+'</button></td></tr>';
-    }).join(""):'<tr><td colspan="5" class="empty">'+esc(T("Aucun compte dans ce filtre. Lance une recherche ou ajoute un compte manuellement.","אין חשבונות בסינון זה. הפעל סריקה או הוסף חשבון ידנית."))+'</td></tr>';
+    }).join(""):'<tr><td colspan="6" class="empty">'+esc(T("Aucun compte dans ce filtre. Lance une recherche ou ajoute un compte manuellement.","אין חשבונות בסינון זה. הפעל סריקה או הוסף חשבון ידנית."))+'</td></tr>';
   }
   window.renderIdentity=function(){
     let f=filters();
     $("#identityMailbox").innerHTML='<option value="">'+esc(T("Toutes les boîtes","כל התיבות"))+'</option>'+mailboxes().map(m=>'<option value="'+esc(m)+'">'+esc(m)+'</option>').join("");
     $("#identityMailbox").value=mailboxes().includes(f.mailbox)?f.mailbox:"";
-    for(const [id, group, value] of [["identityAction","action",f.action],["identityStage","stage",f.stage],["identityPriority","priority",f.priority]]) {
+    for(const [id, group, value] of [["identityAction","action",f.action],["identityStage","stage",f.stage],["identityPriority","priority",f.priority],["identityRecommendation","recommendation",f.recommendation]]) {
       const el=$("#"+id); el.innerHTML=choice(group,value,true); el.value=value||"";
     }
     const records=Object.values(state.records);
@@ -120,8 +139,8 @@
   });
   document.addEventListener("click",e=>{
     const b=e.target.closest("[data-identity-modal]"); if(!b)return;
-    if(b.dataset.identityModal==="close"){closeModal();return;}
-    if(b.dataset.identityModal==="clear"){state=I.fresh();persist();closeModal();renderIdentity();return;}
+    if(b.dataset.identityModal==="close"){batch=null;closeModal();return;}
+    if(b.dataset.identityModal==="clear"){if(busy)return;resetImport();selected.clear();batch=null;state=I.fresh();persist();closeModal();renderIdentity();return;}
     if(b.dataset.identityModal==="draft"){
       const form=$("#identityPlanForm"),r=form&&state.records[form.dataset.record];if(!r)return;
       const a=$("#ipAction").value,t=I.normalizeMailbox($("#ipTarget").value);
@@ -132,7 +151,91 @@
   });
   $("#identityRows").addEventListener("click",e=>{const b=e.target.closest("[data-identity-edit]");if(b&&!busy)editModal(b.dataset.identityEdit);});
   $("#identityQuery").addEventListener("input",rows);
-  for(const id of ["identityMailbox","identityAction","identityStage","identityPriority"])$("#"+id).addEventListener("change",rows);
+  for(const id of ["identityMailbox","identityAction","identityStage","identityPriority","identityRecommendation"])$("#"+id).addEventListener("change",rows);
+  const snapshot=()=>localStorage.getItem(I.STORAGE_KEY);
+  function safeCommit(next,baseline){
+    if(snapshot()!==baseline)throw new Error("changed");
+    I.save(localStorage,next);
+    state=next;
+  }
+  function resetImport(){
+    imported=null;importBaseline=null;$("#identityImportFile").value="";
+    $("#identityImportPreview").innerHTML="";$("#identityImportPreview").classList.add("hidden");
+    $("#identityImportControls").classList.add("hidden");
+  }
+  function importError(err){
+    return err.message==="duplicate"?T("Doublon exact dans le CSV : une même boîte et un même domaine apparaissent deux fois.","כפילות מדויקת בקובץ: אותה תיבה ואותו דומיין פעמיים."):
+      err.message==="changed"?T("Inventaire modifié depuis la prévisualisation. Recharge le CSV ou resélectionne les dossiers.","הרשימה השתנתה. טען שוב את הקובץ או בחר רשומות מחדש."):
+      err.message==="target"?T("Indique une adresse de destination valide et différente de chaque boîte à migrer.","הזן כתובת יעד תקינה ושונה מכל כתובת להעברה."):
+      err.message==="protected"?T("Une décision a changé. Resélectionne les dossiers éligibles.","החלטה השתנתה. בחר שוב רשומות מתאימות."):
+      T("CSV non valide, trop volumineux ou recommandation non autorisée. Aucun changement enregistré.","קובץ לא תקין, גדול מדי או המלצה לא מורשית. לא נשמרו שינויים.");
+  }
+  function importPreview(){
+    const p=C.preview(state,imported);
+    const lines=Object.entries(p.byCategory).map(([k,n])=>'<li>'+esc(L("recommendation",k))+": "+n+'</li>').join("");
+    const info=$("#identityImportPreview");
+    info.innerHTML='<p><b>'+p.total+" "+esc(T("lignes CSV","שורות CSV"))+'</b> · '+p.matched+" "+esc(T("recommandations importables","המלצות לייבוא"))+' · '+p.protected+" "+esc(T("décisions protégées","החלטות מוגנות"))+' · '+p.existing+" "+esc(T("déjà importées","כבר יובאו"))+' · '+p.missing+" "+esc(T("dossiers absents de cette boîte/inventaire","רשומות שאינן ברשימה"))+'</p>'+
+      (lines?'<ul class="identity-import-counts">'+lines+'</ul>':"")+
+      '<p class="muted small">'+p.groups+" "+esc(T("groupes de services potentiellement identiques, sans fusion automatique. Les lignes de classification non correspondantes ne sont pas ajoutées.","קבוצות שירות אפשריות, ללא מיזוג אוטומטי. שורות לא תואמות אינן מתווספות."))+'</p>';
+    info.classList.remove("hidden");
+    $("#identityImportControls").classList.remove("hidden");
+    $("#identityImportApply").disabled=busy||!p.matched;
+  }
+  $("#identityImportFile").addEventListener("change",async e=>{
+    if(busy)return;
+    const file=e.target.files?.[0];
+    imported=null;importBaseline=null;
+    $("#identityImportPreview").classList.add("hidden");$("#identityImportControls").classList.add("hidden");
+    if(!file)return;
+    busy=true;status();rows();
+    try{
+      if(file.size>C.LIMIT)throw new Error("size");
+      const entries=C.parse(await file.text());
+      importBaseline=snapshot();state=I.load(localStorage);selected.clear();
+      imported=entries;notice="";error=false;
+    }catch(err){resetImport();notice=importError(err);error=true;}
+    finally{busy=false;renderIdentity();if(imported)importPreview();}
+  });
+  $("#identityImportCancel").onclick=()=>{if(!busy)resetImport();};
+  $("#identityImportApply").onclick=()=>{
+    if(busy||!imported)return;
+    try{
+      if(snapshot()!==importBaseline)throw new Error("changed");
+      const result=C.applyImport(I.load(localStorage),imported);
+      if(!result.summary.matched)throw new Error("protected");
+      safeCommit(result.state,importBaseline);
+      notice=result.summary.matched+" "+T("recommandations importées localement. Aucune action sur les comptes.","המלצות יובאו מקומית. ללא פעולה בחשבונות.");error=false;resetImport();
+    }catch(err){notice=importError(err);error=true;resetImport();}
+    renderIdentity();
+  };
+  $("#identityRows").addEventListener("change",e=>{
+    const el=e.target.closest("[data-identity-select]");if(!el||busy)return;
+    const id=el.dataset.identitySelect;if(el.checked&&C.eligible(state.records[id]))selected.add(id);else selected.delete(id);
+    selectionStatus();
+  });
+  $("#identitySelectAll").onclick=()=>{if(!busy){selected=new Set(visibleRecords().filter(C.eligible).map(r=>r.id));rows();}};
+  $("#identityUnselect").onclick=()=>{selected.clear();rows();};
+  $("#identityBatchApply").onclick=()=>{
+    if(busy||!selected.size)return;
+    const current=I.load(localStorage);
+    const ids=[...selected],records=ids.map(id=>current.records[id]);
+    if(records.some(r=>!C.eligible(r))){state=current;selected.clear();notice=importError(new Error("protected"));error=true;renderIdentity();return;}
+    const counts={keep:0,secure:0,migrate:0};records.forEach(r=>counts[r.recommendation.action]++);
+    batch={ids,baseline:snapshot()};
+    modalTitle(T("Valider les recommandations sélectionnées","אישור המלצות נבחרות"),'<form id="identityBatchForm" class="identity-form"><p>'+esc(T("Les actions seront enregistrées localement. Les comptes restent à confirmer, aucune action externe et aucune fermeture automatique.","הפעולות יישמרו מקומית. החשבונות עדיין דורשים אימות וללא פעולה חיצונית או סגירה אוטומטית."))+'</p><ul>'+Object.entries(counts).filter(([,n])=>n).map(([k,n])=>'<li>'+esc(L("action",k))+": "+n+'</li>').join("")+'</ul>'+
+      (counts.migrate?field(T("Adresse de destination pour les migrations sélectionnées","כתובת יעד להעברות נבחרות"),"identityBatchTarget","email","","required maxlength=254"):"")+
+      '<label class="row"><input type="checkbox" id="identityBatchConfirm" required><span>'+esc(T("Je valide ces recommandations comme plan local, sans confirmer l’existence des comptes.","אני מאשר את ההמלצות כתוכנית מקומית בלבד, לא כאימות החשבונות."))+'</span></label><div id="identityBatchError" role="alert" class="muted"></div><div class="row"><button type="submit" class="primary">'+esc(T("Enregistrer le plan local","שמור תוכנית מקומית"))+'</button>'+cancel()+'</div></form>');
+  };
+  document.addEventListener("submit",e=>{
+    if(e.target.id!=="identityBatchForm")return;
+    e.preventDefault();if(busy||!batch||!$("#identityBatchConfirm").checked)return;
+    try{
+      if(snapshot()!==batch.baseline)throw new Error("changed");
+      const result=C.applyBatch(I.load(localStorage),batch.ids,$("#identityBatchTarget")?.value||"");
+      safeCommit(result.state,batch.baseline);
+      selected.clear();batch=null;notice=result.count+" "+T("recommandations validées dans le plan local.","המלצות אושרו בתוכנית המקומית.");error=false;closeModal();renderIdentity();
+    }catch(err){$("#identityBatchError").textContent=importError(err);}
+  });
   $("#identityAdd").onclick=addModal;
   $("#identityGmailConnect").onclick=async()=>{
     if(busy)return;
@@ -168,16 +271,16 @@
     const a=document.createElement("a"),url=URL.createObjectURL(new Blob([data],{type}));
     a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
-  $("#identityExport").onclick=()=>download(I.csv(I.select(state,filters())),"desabo-identite.csv","text/csv;charset=utf-8");
+  $("#identityExport").onclick=()=>download(I.csv(visibleRecords()),"desabo-identite.csv","text/csv;charset=utf-8");
   $("#identityCalendar").onclick=()=>{
-    const records=I.select(state,filters()).filter(r=>I.pending(r)&&r.due);
+    const records=visibleRecords().filter(r=>I.pending(r)&&r.due);
     if(!records.length){notice=T("Aucune échéance à exporter dans cette vue.","אין מועדים לייצוא בתצוגה זו.");error=true;status();return;}
     download(I.reminders(records),"desabo-rappels.ics","text/calendar;charset=utf-8");
   };
   $("#identityClear").onclick=()=>modalTitle(T("Effacer l’inventaire local ?","למחוק את הרשימה המקומית?"),'<p>'+esc(T("Cela efface la liste et les plans dans CE navigateur, pas tes comptes sur Internet.","הרשימה והתכניות יימחקו בדפדפן זה בלבד, לא החשבונות באינטרנט."))+'</p><div class="row"><button class="danger" data-identity-modal="clear">'+esc(T("Effacer","מחק"))+'</button>'+cancel()+'</div>');
   window.resetIdentityLocal=()=>{
     if(busy){toast(T("Attends la fin de la recherche d’identité.","המתן לסיום סריקת הזהות."));return false;}
-    state=I.fresh();notice="";error=false;persist();return true;
+    resetImport();selected.clear();batch=null;state=I.fresh();notice="";error=false;persist();return true;
   };
   setInterval(()=>{if(!busy&&location.hash==="#identite")renderIdentity();},60000);
 })();
