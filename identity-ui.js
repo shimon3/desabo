@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const I = DesaboIdentity;
+  const readonlyGmail=DesaboIdentityGmail.create({identity:I,fetcher:(...a)=>fetch(...a),oauth:()=>google.accounts.oauth2});
   let state = I.load(localStorage), busy = false, notice = "", error = false, scanProgress = 0;
   const label = {
     action: {review:["À examiner","לבדיקה"],keep:["Conserver","לשמור"],secure:["Sécuriser","לאבטח"],migrate:["Migrer","להעביר"],delete:["Fermer le compte","לסגור חשבון"],ignore:["Faux positif","לא רלוונטי"]},
@@ -25,7 +26,8 @@
     const el=$("#identityStatus");
     el.textContent=notice; el.className=notice ? "banner "+(error?"b-warn":"b-info") : "hidden";
     const prog=$("#identityProgress"); prog.classList.toggle("hidden",!busy); prog.firstElementChild.style.width=Math.round(scanProgress*100)+"%";
-    $("#identityScan").disabled=busy; $("#identityAdd").disabled=busy; $("#identityClear").disabled=busy;
+    $("#identityScan").disabled=busy; $("#identityOutlookScan").disabled=busy; $("#identityGmailConnect").disabled=busy; $("#identityGmailDisconnect").disabled=busy;
+    $("#identityGmailState").textContent=readonlyGmail.connected?T("Gmail lecture seule : ","Gmail לקריאה בלבד: ")+readonlyGmail.account:T("Gmail lecture seule non connecté.","Gmail לקריאה בלבד אינו מחובר."); $("#identityAdd").disabled=busy; $("#identityClear").disabled=busy;
   }
   const mailboxes = () => [...new Set(Object.values(state.records).map(r=>r.mailbox))].sort();
   function filters(){
@@ -132,10 +134,19 @@
   $("#identityQuery").addEventListener("input",rows);
   for(const id of ["identityMailbox","identityAction","identityStage","identityPriority"])$("#"+id).addEventListener("change",rows);
   $("#identityAdd").onclick=addModal;
-  $("#identityScan").onclick=async()=>{
+  $("#identityGmailConnect").onclick=async()=>{
     if(busy)return;
-    const providers=[G.connected&&["Gmail",G], O.connected&&["Outlook",O]].filter(Boolean);
-    if(!providers.length){notice=T("Connecte une boîte dans « Scanner les mails », puis reviens ici.","חבר תיבה בלשונית הסריקה וחזור לכאן.");error=true;status();return;}
+    busy=true;error=false;notice=T("Connexion Gmail lecture seule…","חיבור Gmail לקריאה בלבד…");status();
+    try{await readonlyGmail.login($("#identityGmailClient").value);notice=T("Gmail connecté avec autorisation de lecture seule.","Gmail מחובר לקריאה בלבד.");}
+    catch{notice=T("Connexion refusée ou interrompue. Vérifie le Client ID et autorise uniquement la lecture.","החיבור נדחה או הופסק. בדוק את מזהה הלקוח והרשאת הקריאה.");error=true;}
+    finally{busy=false;status();}
+  };
+  $("#identityGmailDisconnect").onclick=()=>{readonlyGmail.disconnect();notice=T("Session Gmail locale fermée.","הפעלת Gmail המקומית נסגרה.");error=false;status();};
+  $("#identityScan").onclick=()=>scanProviders(readonlyGmail.connected?[["Gmail",readonlyGmail]]:[]);
+  $("#identityOutlookScan").onclick=()=>scanProviders(O.connected?[["Outlook",O]]:[]);
+  async function scanProviders(providers){
+    if(busy)return;
+    if(!providers.length){notice=T("Connecte d'abord la boîte correspondante.","חבר תחילה את התיבה המתאימה.");error=true;status();return;}
     busy=true;error=false;scanProgress=0;status();rows();
     let read=0,failed=0,partial=false;
     const before=Object.keys(state.records).length;
