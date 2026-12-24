@@ -1,0 +1,27 @@
+name: Désabo — identity tests
+on:
+  pull_request:
+    paths:
+      - '**.js'
+      - '**.mjs'
+      - 'index.html'
+      - 'style.css'
+      - 'package.json'
+      - '.github/workflows/identity-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: find . -maxdepth 1 -name '*.js' -print0 | xargs -0 -n1 node --check
+      - run: npm install --prefix "$RUNNER_TEMP/desabo-playwright" --no-save --package-lock=false playwright@1.51.1
+      - run: "$RUNNER_TEMP/desabo-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - run: NODE_PATH="$RUNNER_TEMP/desabo-playwright/node_modules" node tests/browser-smoke.mjs
