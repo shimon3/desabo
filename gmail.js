@@ -129,6 +129,54 @@ const G = (function(){
     return { read: list.length, fail };
   }
 
+  // Dedicated metadata-only identity scan; never reads message bodies or invokes mail mutations.
+  async function scanIdentity(onEvidence, progress){
+    if (!account || !token || Date.now() >= exp) throw new Error(T("Reconnecte Gmail.","חבר את Gmail מחדש."));
+    const mailbox = account, activeToken = token;
+    const getIdentity = async path => {
+      if (token !== activeToken || account !== mailbox || Date.now() >= exp) throw new Error("session changed");
+      const r = await fetch(URL + path, {headers:{Authorization:"Bearer " + activeToken}});
+      if (!r.ok) throw new Error("identity HTTP " + r.status);
+      return r.json();
+    };
+    const profile = await getIdentity("profile");
+    if (DesaboIdentity.normalizeMailbox(profile.emailAddress) !== DesaboIdentity.normalizeMailbox(mailbox)) throw new Error("mailbox mismatch");
+    const identityIds = async q => {
+      let pageToken="", ids=[];
+      do {
+        const r = await getIdentity("messages?maxResults=300&q="+encodeURIComponent(q)+(pageToken?"&pageToken="+encodeURIComponent(pageToken):""));
+        ids.push(...(r.messages||[]).map(m=>m.id).filter(Boolean)); pageToken=r.nextPageToken||"";
+      } while(pageToken && ids.length<300);
+      return {ids:ids.slice(0,300), partial:!!pageToken || ids.length>300};
+    };
+    const queries = [
+      '{subject:"welcome to" subject:"account created" subject:"your new account" subject:"registration confirmation" subject:"bienvenue chez" subject:"bienvenue sur" subject:"compte créé" subject:"ברוכים הבאים" subject:"ברוך הבא"}',
+      '{subject:"verify your email" subject:"confirm your email" subject:"verification code" subject:"confirm your account" subject:"code de vérification" subject:"confirmez votre adresse" subject:"אימות חשבון" subject:"קוד אימות"}',
+      '{subject:"security alert" subject:"password reset" subject:"new login" subject:"new sign-in" subject:"alerte de sécurité" subject:"nouvelle connexion" subject:"התראת אבטחה" subject:"כניסה חדשה"}',
+      '{subject:invoice subject:receipt subject:facture subject:reçu subject:חשבונית subject:קבלה}'
+    ];
+    const ids = new Set(); let partial = false, failed = 0, read = 0;
+    for (let i=0; i<queries.length; i++){
+      progress(i / queries.length * .25);
+      const found = await identityIds(queries[i]);
+      if (found.partial) partial = true;
+      found.ids.forEach(id => ids.add(id));
+    }
+    const list = [...ids]; let attempted=0;
+    await pool(list, 6, async id => {
+      try {
+        if (!token || Date.now() >= exp || account !== mailbox) throw new Error("session changed");
+        const m = await getIdentity("messages/" + encodeURIComponent(id) + "?format=metadata&metadataHeaders=From&metadataHeaders=Subject");
+        if (account !== mailbox) throw new Error("session changed");
+        const h = hdrs(m), from = parseFrom(h.from);
+        if (from) onEvidence({mailbox, from:from.email, subject:h.subject||"", provider:"gmail", date:+m.internalDate||0});
+        read++;
+      } catch(e) { failed++; partial = true; }
+      attempted++; if (attempted%20===0 || attempted===list.length) progress(.25 + .75*attempted/Math.max(1,list.length));
+    });
+    return {read, failed, partial};
+  }
+
   function b64d(s){ try { const b = atob(s.replace(/-/g,"+").replace(/_/g,"/")); return new TextDecoder().decode(Uint8Array.from(b, c => c.charCodeAt(0))); } catch(e){ return ""; } }
   function bodyText(p, acc){ acc = acc || []; if (!p) return acc; if (p.body && p.body.data) acc.push(b64d(p.body.data)); (p.parts||[]).forEach(x => bodyText(x, acc)); return acc; }
   async function fullMessage(id){ const m = await api("messages/" + id + "?format=full"); return { headers: hdrs(m), body: bodyText(m.payload).join("\n") }; }
@@ -171,5 +219,5 @@ const G = (function(){
     }
     return ids.length;
   }
-  return { login, logout, scan, fullMessage, draft, send, countSince, block, countFrom, clean, get account(){ return account; }, get connected(){ return !!token && Date.now() < exp; } };
+  return { login, logout, scan, scanIdentity, fullMessage, draft, send, countSince, block, countFrom, clean, get account(){ return account; }, get connected(){ return !!token && Date.now() < exp; } };
 })();
