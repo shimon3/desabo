@@ -85,3 +85,14 @@ test("calendar export contains pending dated tasks without mailbox",()=>{
   assert.ok(!ics.includes(r.mailbox));I.plan(s,r.id,plan({stage:"complete",confirmed:true}));
   assert.ok(!I.reminders([r]).includes("BEGIN:VEVENT"));
 });
+test("tracks login method, MFA, third-party access and manual checklist without credentials",()=>{
+  const s=I.fresh(),r=manual(s);
+  I.plan(s,r.id,plan({authMethod:"google",mfa:"enabled",access:"review",checks:["billing","permissions","billing"]}));
+  assert.equal(r.authMethod,"google");assert.equal(r.mfa,"enabled");assert.deepEqual(r.checks,["billing","permissions"]);
+  assert.throws(()=>I.plan(s,r.id,plan({authMethod:"arbitrary"})),/invalid/);
+  assert.throws(()=>I.plan(s,r.id,plan({checks:["password"]})),/invalid/);
+  const restored=I.load({getItem:()=>JSON.stringify(s)});
+  assert.equal(restored.records[r.id].access,"review");
+  assert.deepEqual(restored.records[r.id].checks,["billing","permissions"]);
+  assert.match(I.csv([r]),/"google","enabled","review","billing;permissions"/);
+});
