@@ -53,13 +53,17 @@ try{
  await page.goto(origin+"/#identite");
  await page.locator("#identityTotal").waitFor();
  await page.locator('#tabs a[href="#scanner"]').click();
- await page.locator("#gLogin").click();
- await page.waitForFunction(()=>document.querySelector("#gState").textContent.includes("primary@example.com"));
  await page.locator("#oLogin").click();
  await page.waitForFunction(()=>document.querySelector("#connStatus").textContent.includes("outlook@example.com"));
  await page.locator('#tabs a[href="#identite"]').click();
+ await page.locator("#identityGmailClient").fill("123456-test.apps.googleusercontent.com");
+ await page.locator("#identityGmailConnect").click();
+ await page.waitForFunction(()=>document.querySelector("#identityGmailState").textContent.includes("primary@example.com"));
  await page.locator("#identityScan").click();
  await page.waitForFunction(()=>!document.querySelector("#identityScan").disabled);
+ assert.equal(await page.locator("#identityTotal").innerText(),"1");
+ await page.locator("#identityOutlookScan").click();
+ await page.waitForFunction(()=>!document.querySelector("#identityOutlookScan").disabled);
  assert.equal(await page.locator("#identityTotal").innerText(),"2",JSON.stringify({status:await page.locator("#identityStatus").innerText(),rows:await page.locator("#identityRows").innerText(),errors,calls:calls.map(c=>c.host+":"+c.path)}));
  assert.match(await page.locator("#identityRows").innerText(),/primary@example.com/);
  assert.match(await page.locator("#identityRows").innerText(),/outlook@example.com/);
@@ -101,5 +105,27 @@ try{
  assert.equal(errors.length,0,errors.join("\n"));
  assert.ok(calls.some(c=>c.host==="gmail.googleapis.com"&&c.query.includes("format=metadata")));
  assert.ok(calls.some(c=>c.host==="graph.microsoft.com"&&(c.query.includes("%24search")||c.query.includes("$search"))));
+ const isolated=await browser.newPage();
+ await isolated.route("**/*",async route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.origin===origin)return route.continue();
+   if(u.hostname==="accounts.google.com")return route.fulfill({contentType:"application/javascript",body:'window.google={accounts:{oauth2:{initTokenClient:c=>({requestAccessToken:()=>{if(c.include_granted_scopes!==false||c.scope!=="https://www.googleapis.com/auth/gmail.readonly")throw Error("scope");c.callback({scope:c.scope,access_token:"isolated-token",expires_in:3600})}})}}}'});
+   const headers={"access-control-allow-origin":"*","access-control-allow-headers":"authorization","access-control-allow-methods":"GET,OPTIONS"};
+   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+   assert.equal(u.hostname,"gmail.googleapis.com");assert.equal(req.method(),"GET");
+   const body=u.pathname.endsWith("/profile")?{emailAddress:"isolated@example.com"}:u.pathname.endsWith("/messages")?{messages:[{id:"test"}]}:{internalDate:"1234",payload:{headers:[{name:"From",value:"notify@isolated.example"},{name:"Subject",value:"Verification code 123456"}]}};
+   return route.fulfill({headers,contentType:"application/json",body:JSON.stringify(body)});
+ });
+ await isolated.goto(origin+"/identity-check.html");
+ await isolated.locator("#client").fill("123456-test.apps.googleusercontent.com");
+ await isolated.locator("#connect").click();
+ await isolated.waitForFunction(()=>!document.querySelector("#scan").disabled);
+ await isolated.locator("#scan").click();
+ await isolated.waitForFunction(()=>document.querySelector("#result").textContent.includes("1 domaines candidats"));
+ assert.equal(await isolated.evaluate(()=>localStorage.length+sessionStorage.length),0);
+ assert.ok(!(await isolated.locator("body").innerText()).includes("isolated.example"));
+ await isolated.locator("#disconnect").click();
+ assert.equal(await isolated.locator("#result").innerText(),"");
+ await isolated.close();
  console.log("Browser smoke passed: Gmail + Outlook mocked scan, no provider writes, no secret persistence, manual record, migration validation, completion confirmation, reload, RTL, mobile.");
 }finally{await browser.close();server.close();}
