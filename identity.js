@@ -5,6 +5,10 @@
   const actions = ["review", "keep", "secure", "migrate", "delete", "ignore"];
   const stages = ["candidate", "confirmed", "planned", "requested", "complete", "dismissed"];
   const signals = ["registration", "verification", "security", "billing", "manual"];
+  const authMethods = ["unknown","password","google","microsoft","apple","other"];
+  const mfaStates = ["unknown","enabled","disabled","na"];
+  const accessStates = ["unknown","review","retained","revoked","na"];
+  const checks = ["recovery","data","billing","permissions","newLogin"];
   const bounded = (v, n = 160) => String(v ?? "").trim().slice(0, n);
   const normalizeMailbox = (v) => {
     const s = bounded(v, 254).toLowerCase();
@@ -54,7 +58,11 @@
           action: actions.includes(item.action) ? item.action : "review",
           stage: stages.includes(item.stage) ? item.stage : "candidate",
           priority: ["normal","high","critical"].includes(item.priority) ? item.priority : "normal",
-          target: normalizeMailbox(item.target), due: validDate(item.due)
+          target: normalizeMailbox(item.target), due: validDate(item.due),
+          authMethod: authMethods.includes(item.authMethod) ? item.authMethod : "unknown",
+          mfa: mfaStates.includes(item.mfa) ? item.mfa : "unknown",
+          access: accessStates.includes(item.access) ? item.access : "unknown",
+          checks: Array.isArray(item.checks) ? [...new Set(item.checks.filter(c=>checks.includes(c)))] : []
         };
       }
       out.lastScan = raw.lastScan && typeof raw.lastScan === "object" ? {
@@ -72,7 +80,7 @@
     if (!mailbox || !domain || !signal || !["gmail","outlook"].includes(provider)) return null;
     const id = idFor(mailbox, domain), old = state.records[id];
     const r = old || { id, mailbox, domain, name: domain, evidence: [], providers: [], lastSeen: 0,
-      updatedAt: 0, completedAt: 0, action: "review", stage: "candidate", priority: "normal", target: "", due: "" };
+      updatedAt: 0, completedAt: 0, action: "review", stage: "candidate", priority: "normal", target: "", due: "", authMethod:"unknown", mfa:"unknown", access:"unknown", checks:[] };
     if (!r.evidence.includes(signal)) r.evidence.push(signal);
     if (!r.providers.includes(provider)) r.providers.push(provider);
     r.lastSeen = Math.max(r.lastSeen, stamp(date));
@@ -84,7 +92,7 @@
     if (!mailbox || !domain) throw new Error("invalid");
     const id = idFor(mailbox, domain), existing = state.records[id];
     const r = existing || { id, mailbox, domain, name: domain, evidence: [], providers: [], lastSeen: 0, updatedAt: 0,
-      completedAt: 0, action: "review", stage: "confirmed", priority: "normal", target: "", due: "" };
+      completedAt: 0, action: "review", stage: "confirmed", priority: "normal", target: "", due: "", authMethod:"unknown", mfa:"unknown", access:"unknown", checks:[] };
     if (!r.evidence.includes("manual")) r.evidence.push("manual");
     if (!r.providers.includes("manual")) r.providers.push("manual");
     if (bounded(name)) r.name = bounded(name);
@@ -95,6 +103,9 @@
     const r = state.records[id]; if (!r) throw new Error("missing");
     const action = values.action, stage = values.stage, target = normalizeMailbox(values.target);
     const priority = values.priority;
+    const authMethod = values.authMethod ?? r.authMethod ?? "unknown", mfa = values.mfa ?? r.mfa ?? "unknown", access = values.access ?? r.access ?? "unknown";
+    const verifiedChecks = values.checks ?? r.checks ?? [];
+    if(!authMethods.includes(authMethod)||!mfaStates.includes(mfa)||!accessStates.includes(access)||!Array.isArray(verifiedChecks)||verifiedChecks.some(c=>!checks.includes(c))) throw new Error("invalid");
     if (!actions.includes(action) || !stages.includes(stage) || !["normal","high","critical"].includes(priority)) throw new Error("invalid");
     if (action === "migrate" && (!target || target === r.mailbox)) throw new Error("target");
     if (stage === "complete" && (!values.confirmed || !["keep","secure","migrate","delete"].includes(action))) throw new Error("confirmation");
@@ -105,7 +116,7 @@
     const due = validDate(values.due);
     if (values.due && !due) throw new Error("date");
     Object.assign(r, {name: bounded(values.name) || r.domain, action, stage, priority,
-      target: action === "migrate" ? target : "", due, updatedAt: now,
+      target: action === "migrate" ? target : "", due, updatedAt: now, authMethod, mfa, access, checks:[...new Set(verifiedChecks)],
       completedAt: stage === "complete" ? (r.stage === "complete" && r.action === action && r.target === target ? r.completedAt : now) : 0});
     return r;
   }
@@ -125,7 +136,7 @@
     return '"' + s.replace(/"/g, '""') + '"';
   };
   function csv(records) {
-    const cols = ["name","domain","mailbox","providers","evidence","lastSeen","action","stage","priority","target","due","completedAt"];
+    const cols = ["name","domain","mailbox","providers","evidence","lastSeen","action","stage","priority","target","due","authMethod","mfa","access","checks","completedAt"];
     return "\uFEFF" + [cols.map(csvCell).join(","), ...records.map(r => cols.map(k => csvCell(Array.isArray(r[k]) ? r[k].join(";") : ["lastSeen","completedAt"].includes(k) ? r[k] ? new Date(r[k]).toISOString() : "" : r[k])).join(","))].join("\r\n");
   }
   const icsText = s => String(s).replace(/\\/g,"\\\\").replace(/\r?\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;");
@@ -141,6 +152,6 @@
     }
     return rows.concat("END:VCALENDAR").join("\r\n") + "\r\n";
   }
-  root.DesaboIdentity = Object.freeze({STORAGE_KEY, actions, stages, signals, fresh, load, save, classify,
+  root.DesaboIdentity = Object.freeze({STORAGE_KEY, actions, stages, signals, authMethods, mfaStates, accessStates, checks, fresh, load, save, classify,
     normalizeMailbox, normalizeDomain, domainFrom, putEvidence, addManual, plan, pending, dueRecords, select, csv, reminders, today});
 })(globalThis);
