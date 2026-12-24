@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src https://gmail.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Désabo — Test Gmail isolé</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="identity.js" defer></script>
+<script src="identity-gmail.js" defer></script>
+<script src="identity-check.js" defer></script>
+</head>
+<body>
+<header><div class="wrap"><h1>Désabo — Test Gmail isolé</h1><p>Lecture seule · aucun enregistrement · aucune action sur les comptes</p></div></header>
+<main class="wrap">
+<section class="card">
+<h2>Connexion Google de test</h2>
+<p>Utilise un Client ID OAuth Web de test autorisé pour cette origine. N’entre aucun secret, mot de passe ou jeton. La page refuse toute permission autre que Gmail lecture seule.</p>
+<label class="f"><span>Client ID public</span><input id="client" autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
+<div class="row"><button id="connect" type="button">Connecter Gmail</button><button id="scan" type="button" class="primary" disabled>Tester (30 messages par famille)</button><button id="disconnect" type="button" disabled>Fermer la session locale</button></div>
+<p id="status" role="status" aria-live="polite">Non connecté.</p>
+<progress id="progress" value="0" max="1"></progress>
+<div id="result" role="status" aria-live="polite"></div>
+<p class="muted small">Le test utilise les mêmes recherches et le même classement que l’inventaire, mais n’affiche que des totaux. Les sujets, adresses, domaines et jetons sont écartés à la fermeture ou au rechargement de la page. Les résultats sont des indices, pas des comptes confirmés.</p>
+</section>
+</main>
+</body></html>
