@@ -1,0 +1,32 @@
+# Identité numérique — guide et limites
+
+## Utilisation
+
+1. Dans Scanner les mails, connectez Gmail et/ou Outlook.
+2. Dans Identité numérique, cliquez sur Rechercher mes comptes. Le résultat est une liste de **candidats**, pas une preuve de compte actif.
+3. Examinez les indices et confirmez un compte (ou écartez un faux positif). Vous pouvez également ajouter un compte manuellement.
+4. Choisissez conserver, sécuriser, migrer, ou fermer. Pour une migration, saisissez la nouvelle adresse, différente de l'ancienne. Affectez une priorité, une échéance et un état.
+5. Ouvrez le site officiel indépendamment, vérifiez les dépendances, les données, l'abonnement et la récupération. La demande copiée dans le presse-papiers est un modèle, **pas un envoi**. Marquez une demande envoyée ou une action terminée uniquement après vérification.
+6. Pour ajouter une autre boîte Gmail, changez de compte dans Scanner les mails et relancez le scan. Les dossiers sont séparés par boîte + domaine d'expéditeur, et une nouvelle recherche ne remplace pas les décisions existantes.
+7. Exportez la vue filtrée vers CSV ou les échéances encore ouvertes vers un fichier ICS à importer dans le calendrier de votre choix. Les échéances sont aussi affichées à l'ouverture de l'onglet.
+
+## Automatisation et confidentialité
+
+- Recherche Gmail de quatre familles d'indices, jusqu'à 300 identifiants de message par famille. Seuls les en-têtes From/Subject et la date sont utilisés. Les identifiants de messages servent à dédupliquer la recherche en mémoire ; ils ne sont pas enregistrés dans l'inventaire.
+- Recherche Outlook bornée à 150 résultats par terme, avec déduplication. Elle utilise les permissions existantes ; aucun nouveau scope OAuth n'est demandé.
+- Les sujets ne sont pas enregistrés. L'inventaire local conserve seulement nom de service/domaine, adresse de connexion de la boîte, catégories d'indices, dates et décisions. Aucun contenu de message, code, token, mot de passe ni URL extraite d'un message n'y est enregistré.
+- Un même service peut avoir plusieurs domaines ou un expéditeur partagé avec d'autres services. L'adresse de la boîte n'est pas nécessairement celle utilisée pour le compte (ex. transferts et alias). Vérifier chaque candidat. Les factures constituent un indice faible ; un compte peut exister sans courriel identifiable.
+- L'inventaire est séparé de l'état KV synchronisé. Aucun transfert supplémentaire vers une API tierce n'est déclenché par le nouveau module. Le CSV contient des données privées ; conserver les exports en lieu sûr.
+- Les résultats ne sont pas exhaustifs : quantités bornées, recherche linguistique approximative et erreurs partielles possibles. Aucun accès en arrière-plan après fermeture du navigateur, aucune surveillance automatique des comptes Google, aucune récupération de mots de passe compromis.
+- Pas de création, fermeture, résiliation, connexion, migration, suppression, révocation réelle ou envoi automatique depuis ce module. Le navigateur automatique historique de désinscription newsletter n'est pas utilisé pour fermer des comptes. Les liens vers les centres de sécurité sont des liens fixes ; aucun lien issu d'un courriel n'est proposé automatiquement dans cet onglet.
+- Aucun changement de configuration de production ou de droits requis pour le développement. Les comptes OAuth existants doivent être configurés et autorisés dans le navigateur pour un test réel.
+
+## Tests
+
+```sh
+npm test
+# Test navigateur optionnel avec Playwright/Chromium installé :
+node tests/browser-smoke.mjs
+```
+
+Le smoke test utilise uniquement des données et API simulées. Le workflow GitHub Actions lance les tests unitaires, les vérifications syntaxiques et le test navigateur sans déployer.
