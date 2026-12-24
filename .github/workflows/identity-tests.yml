@@ -1,5 +1,7 @@
 name: Désabo — identity tests
 on:
+  push:
+    branches: [feature/identity-workspace]
   pull_request:
     paths:
       - '**.js'
