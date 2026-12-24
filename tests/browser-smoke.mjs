@@ -77,6 +77,7 @@ try{
  await page.locator("#identityPlanForm button[type=submit]").click();
  assert.match(await page.locator("#identityFormError").innerText(),/différente/);
  await page.locator("#ipTarget").fill("new@example.com");await page.locator("#ipDue").fill("2027-01-04");
+ await page.locator("#ipAuthMethod").selectOption("google"); await page.locator("#ipMfa").selectOption("enabled"); await page.locator("#ipAccess").selectOption("review"); await page.locator('[data-id-check="permissions"]').check();
  await page.locator("#identityPlanForm button[type=submit]").click();
  assert.match(await page.locator("#identityRows").innerText(),/new@example.com/);
  await page.locator("#identityRows button").click();await page.locator("#ipStage").selectOption("complete");
@@ -87,6 +88,7 @@ try{
  await page.reload();
  await page.waitForFunction(()=>document.querySelector("#identityTotal").textContent==="3");
  assert.equal(await page.locator("#identityDone").innerText(),"1");
+ await page.locator("#identityQuery").fill("Manual service"); await page.locator("#identityRows button").click(); assert.equal(await page.locator("#ipAuthMethod").inputValue(),"google"); assert.equal(await page.locator("#ipAccess").inputValue(),"review"); assert.equal(await page.locator('[data-id-check="permissions"]').isChecked(),true); await page.locator('[data-identity-modal="close"]').click();
  await page.locator('#langSw button[data-l="he"]').click();
  assert.equal(await page.locator("html").getAttribute("dir"),"rtl");
  await page.setViewportSize({width:390,height:844});
