@@ -2,7 +2,7 @@
 (function (root) {
   "use strict";
   const STORAGE_KEY = "desabo:identity:v1";
-  const actions = ["review", "keep", "secure", "migrate", "delete", "ignore"];
+  const actions = ["review", "keep", "secure", "migrate", "cancelSubscription", "delete", "ignore"];
   const stages = ["candidate", "confirmed", "planned", "requested", "complete", "dismissed"];
   const signals = ["registration", "verification", "security", "billing", "manual"];
   const authMethods = ["unknown","password","google","microsoft","apple","other"];
@@ -113,8 +113,9 @@
     if(!authMethods.includes(authMethod)||!mfaStates.includes(mfa)||!accessStates.includes(access)||!Array.isArray(verifiedChecks)||verifiedChecks.some(c=>!checks.includes(c))) throw new Error("invalid");
     if (!actions.includes(action) || !stages.includes(stage) || !["normal","high","critical"].includes(priority)) throw new Error("invalid");
     if (action === "migrate" && (!target || target === r.mailbox)) throw new Error("target");
-    if (stage === "complete" && (!values.confirmed || !["keep","secure","migrate","delete"].includes(action))) throw new Error("confirmation");
-    if (stage === "requested" && !["delete","migrate"].includes(action)) throw new Error("invalid");
+    if (stage === "complete" && (!values.confirmed || !["keep","secure","migrate","cancelSubscription","delete"].includes(action))) throw new Error("confirmation");
+    if (action === "cancelSubscription" && stage === "complete" && !verifiedChecks.includes("billing")) throw new Error("billing");
+    if (stage === "requested" && !["delete","migrate","cancelSubscription"].includes(action)) throw new Error("invalid");
     if (stage === "requested" && !values.confirmed) throw new Error("confirmation");
     if (stage === "planned" && ["review","ignore"].includes(action)) throw new Error("invalid");
     if ((stage === "dismissed") !== (action === "ignore")) throw new Error("invalid");

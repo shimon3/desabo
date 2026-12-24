@@ -60,3 +60,7 @@ test("a later manual decision takes precedence over imported suggestion",()=>{
   assert.equal(C.eligible(s.records[key]),false);
   assert.throws(()=>C.applyBatch(s,[key]),/protected/);
 });
+
+test("subscription cancellation cannot be imported or applied as a bulk recommendation",()=>{
+  assert.throws(()=>C.parse(csv(row("a.example","first@example.com","Facturation / preuve insuffisante","cancelSubscription","normal"))));
+});

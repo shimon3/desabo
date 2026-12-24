@@ -1,12 +1,12 @@
 /* Identity workspace. All destructive actions remain manual on the provider's official site. */
 (function () {
   "use strict";
-  const I = DesaboIdentity, C = DesaboIdentityImport;
+  const I = DesaboIdentity, C = DesaboIdentityImport, A = DesaboIdentityAssist;
   const readonlyGmail=DesaboIdentityGmail.create({identity:I,fetcher:(...a)=>fetch(...a),oauth:()=>google.accounts.oauth2});
   let state = I.load(localStorage), busy = false, notice = "", error = false, scanProgress = 0;
   let selected=new Set(), imported=null, importBaseline=null, batch=null;
   const label = {
-    action: {review:["À examiner","לבדיקה"],keep:["Conserver","לשמור"],secure:["Sécuriser","לאבטח"],migrate:["Migrer","להעביר"],delete:["Fermer le compte","לסגור חשבון"],ignore:["Faux positif","לא רלוונטי"]},
+    action: {cancelSubscription:["Résilier un abonnement","לבטל מנוי"],review:["À examiner","לבדיקה"],keep:["Conserver","לשמור"],secure:["Sécuriser","לאבטח"],migrate:["Migrer","להעביר"],delete:["Fermer le compte","לסגור חשבון"],ignore:["Faux positif","לא רלוונטי"]},
     stage: {candidate:["Indice à confirmer","מועמד לבדיקה"],confirmed:["Compte confirmé","חשבון מאומת"],planned:["Action planifiée","פעולה מתוכננת"],requested:["Demande envoyée par moi","בקשה נשלחה על ידי"],complete:["Terminé (confirmé par moi)","הושלם (אישרתי)"],dismissed:["Écarté","הוסר מהרשימה"]},
     priority: {normal:["Normale","רגילה"],high:["Haute","גבוהה"],critical:["Critique","קריטית"]},
     evidence: {registration:["Inscription","הרשמה"],verification:["Vérification","אימות"],security:["Connexion / sécurité","כניסה / אבטחה"],billing:["Facturation (indice faible)","חיוב (ראיה חלשה)"],manual:["Ajout manuel","נוסף ידנית"]},
@@ -51,6 +51,10 @@
   function rows(){
     const list=visibleRecords();
     selectionStatus(list);
+    const groups=A.groups(list), pending=list.filter(I.pending).length;
+    $("#identityNext").disabled=busy||!pending;
+    $("#identityGroups").disabled=busy||!groups.length;
+    $("#identityAssistCount").textContent=pending+T(" dossiers ouverts · "," רשומות פתוחות · ")+groups.length+T(" groupes possibles dans la vue"," קבוצות אפשריות בתצוגה");
     $("#identityCount").textContent=T("Résultats : ","תוצאות: ")+list.length;
     $("#identityRows").innerHTML=list.length?list.map(r=>{
       const evidence=r.evidence.map(k=>'<span class="pill '+(k==="security"?"p-maybe":"p-news")+'">'+esc(L("evidence",k))+'</span>').join(" ");
@@ -76,7 +80,7 @@
     const records=Object.values(state.records);
     $("#identityTotal").textContent=records.length;
     $("#identityReview").textContent=records.filter(r=>r.stage==="candidate").length;
-    $("#identityPending").textContent=records.filter(r=>I.pending(r)&&["secure","migrate","delete"].includes(r.action)).length;
+    $("#identityPending").textContent=records.filter(r=>I.pending(r)&&["secure","migrate","cancelSubscription","delete"].includes(r.action)).length;
     $("#identityDone").textContent=records.filter(r=>r.stage==="complete").length;
     const due=I.dueRecords(state);
     $("#identityReminders").textContent=due.length?T("Actions arrivées à échéance : ","פעולות שהגיע זמנן: ")+due.length+" — "+due.slice(0,5).map(r=>r.name).join(", "):T("Aucune action arrivée à échéance.","אין פעולות שהגיע זמנן.");
@@ -94,14 +98,45 @@
       field(T("Adresse utilisée pour ce compte","כתובת המשויכת לחשבון"),"iaMailbox","email","","required maxlength=254")+
       '<div id="identityFormError" class="muted" role="alert"></div><div class="row"><button class="primary" type="submit">'+esc(T("Ajouter","הוסף"))+'</button>'+cancel()+'</div></form>');
   }
+  function groupModal(){
+    const groups=A.groups(visibleRecords());
+    modalTitle(T("Groupes possibles de services","קבוצות שירות אפשריות"),
+      '<p class="muted">'+esc(T("Même service et même boîte présumés : vérifie chaque dossier. Aucun compte ni décision ne sera fusionné.","אותו שירות ותיבה משוערים: בדוק כל רשומה. אין מיזוג חשבונות או החלטות."))+'</p>'+
+      groups.map(g=>'<div class="identity-assist-panel"><b>'+esc(g.service)+'</b><p class="small muted">'+esc(g.mailbox)+'</p>'+
+      g.records.map(r=>'<div class="row identity-group-item"><span>'+esc(r.domain)+' · '+esc(L("action",r.action))+'</span><button type="button" data-identity-group-edit="'+esc(r.id)+'">'+esc(T("Gérer","ניהול"))+'</button></div>').join("")+'</div>').join("")+
+      '<div class="row">'+cancel()+'</div>');
+  }
+  $("#identityNext").onclick=()=>{if(!busy){const r=A.next(visibleRecords());if(r)editModal(r.id);}};
+  $("#identityGroups").onclick=()=>{if(!busy)groupModal();};
+  function guidePanel(r, action){
+    const service=A.find(r.domain), links=A.links(r.domain,action);
+    const labelFor={account:T("Ouvrir le portail officiel","פתח אתר רשמי"),guide:T("Guide officiel","מדריך רשמי"),billing:T("Vérifier les abonnements","בדוק מנויים"),cancellation:T("Guide de résiliation","מדריך ביטול מנוי")};
+    const common=T("Confirme d’abord que ce compte existe et que la bonne boîte est utilisée.","ודא תחילה שהחשבון קיים ושהתיבה נכונה.");
+    const steps={
+      migrate:[common,T("Vérifie l’accès à la nouvelle adresse, la récupération et le mode de connexion (Google, SSO ou mot de passe).","בדוק גישה לכתובת החדשה, שחזור ושיטת כניסה."),T("Depuis le service officiel, vérifie si un changement d’adresse est possible. Préserve l’ancien accès jusqu’au test de la nouvelle connexion.","בדוק באתר הרשמי אם ניתן לשנות כתובת. שמור על הגישה הישנה עד בדיקת הכניסה החדשה.")],
+      secure:[common,T("Vérifie les méthodes de récupération, le MFA et les sessions actives. Garde un accès de secours.","בדוק שיטות שחזור, אימות דו-שלבי וחיבורים פעילים. שמור דרך גיבוי."),T("Passe en revue les autorisations et les dépendances ; ne révoque rien à l’aveugle.","בדוק הרשאות ותלויות; אל תבטל דבר ללא בדיקה.")],
+      cancelSubscription:[common,T("Vérifie le forfait actif, le renouvellement et les ressources affectées. Ne lance aucune suppression de compte.","בדוק מנוי פעיל, חידוש ומשאבים מושפעים. אל תמחק חשבון."),T("Si tu décides de résilier, utilise le service officiel et vérifie la confirmation avant de marquer l’action terminée.","אם החלטת לבטל, פעל באתר הרשמי ובדוק אישור לפני סימון כהושלם.")],
+      delete:[common,T("Vérifie les données, la facturation et les dépendances. Ne ferme pas un compte nécessaire à un projet.","בדוק נתונים, חיובים ותלויות. אל תסגור חשבון הנחוץ לפרויקט.")],
+      keep:[common,T("Vérifie l’accès et confirme que tu souhaites garder ce compte.","בדוק גישה ואשר שברצונך לשמור על החשבון.")],
+      review:[common,T("Vérifie si le service est utilisé, si un abonnement existe et si des ressources dépendent du compte.","בדוק שימוש, מנוי ותלויות.")]
+    };
+    return '<h3>'+esc(T("Parcours assisté","טיפול מודרך"))+'</h3>'+
+      '<p class="small muted">'+esc(service?T("Service probable : ","שירות משוער: ")+service.name:T("Service non répertorié : aucun lien généré à partir de l’expéditeur. Utilise un favori ou un site officiel connu.","שירות לא מוכר: לא נוצר קישור מהשולח. השתמש בסימנייה או באתר רשמי מוכר."))+'</p>'+
+      (service?.sensitive?'<div class="banner b-warn">'+esc(T("Service potentiellement critique : vérifie les projets, clés, accès administrateurs et moyens de récupération avant tout changement.","שירות שעשוי להיות קריטי: בדוק פרויקטים, מפתחות, הרשאות ושחזור לפני שינוי."))+'</div>':'')+
+      '<ol>'+ (steps[action]||steps.review).map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol>'+
+      '<div class="row identity-guide-links">'+links.map(l=>'<a class="btn" href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+esc(labelFor[l.kind])+'</a>').join("")+'</div>'+
+      '<details><summary>'+esc(T("Vérifier ou résilier un abonnement (sans fermer le compte)","בדוק או בטל מנוי בלי לסגור חשבון"))+'</summary><p>'+esc(T("Une facture est un indice, pas la preuve d’un abonnement actif. Vérifie le renouvellement, le forfait, les ressources et les effets d’une résiliation. Une résiliation n’est pas une suppression de compte.","חשבונית אינה הוכחה למנוי פעיל. בדוק חידוש, מסלול, משאבים והשלכות ביטול. ביטול מנוי אינו מחיקת חשבון."))+'</p><button type="button" data-identity-modal="billing-draft">'+esc(T("Copier une demande de renseignements","העתק בקשת מידע"))+'</button></details>';
+  }
+  let editBaseline=null;
   function editModal(id){
+    editBaseline=snapshot();state=I.load(localStorage);
     const r=state.records[id]; if(!r)return;
     modalTitle(T("Gérer ce compte","ניהול חשבון"),'<p class="muted">'+esc(r.domain+" · "+r.mailbox)+'</p><form id="identityPlanForm" data-record="'+esc(id)+'" class="identity-form">'+
       field(T("Nom du service","שם השירות"),"ipName","text",r.name,"maxlength=160")+
       '<div class="identity-form-grid"><label class="f">'+esc(T("Action","פעולה"))+'<select id="ipAction">'+choice("action",r.action)+'</select></label><label class="f">'+esc(T("État","מצב"))+'<select id="ipStage">'+choice("stage",r.stage)+'</select></label>'+
       '<label class="f">'+esc(T("Priorité","עדיפות"))+'<select id="ipPriority">'+choice("priority",r.priority)+'</select></label>'+
       field(T("Échéance (facultative)","מועד (אופציונלי)"),"ipDue","date",r.due)+
-      '</div>'+field(T("Nouvelle adresse (migration seulement)","כתובת חדשה (העברה בלבד)"),"ipTarget","email",r.target)+
+      '</div>'+field(T("Nouvelle adresse (migration seulement)","כתובת חדשה (העברה בלבד)"),"ipTarget","email",r.target)+'<section class="identity-assist-panel" id="ipGuide">'+guidePanel(r,r.action)+'</section>'+
       '<h3>'+esc(T("Connexion et contrôle de sécurité","כניסה ואבטחה"))+'</h3><div class="identity-form-grid">'+
       '<label class="f">'+esc(T("Méthode de connexion","שיטת כניסה"))+'<select id="ipAuthMethod">'+choice("authMethod",r.authMethod||"unknown")+'</select></label>'+
       '<label class="f">'+esc(T("Double authentification","אימות דו-שלבי"))+'<select id="ipMfa">'+choice("mfa",r.mfa||"unknown")+'</select></label>'+
@@ -109,7 +144,7 @@
       '<div class="identity-checks">'+I.checks.map(k=>'<label class="row"><input type="checkbox" data-id-check="'+esc(k)+'"'+((r.checks||[]).includes(k)?" checked":"")+'><span>'+esc(L("checks",k))+'</span></label>').join("")+'</div>'+
       '<div class="banner b-warn">'+esc(T("La fermeture, la migration et la révocation d'accès se font manuellement dans le service officiel. Avant toute fermeture, vérifie données, facturation, récupération et dépendances. Un changement de mail ne révoque pas forcément les connexions existantes.","סגירה, העברה וביטול הרשאות ידניים באתר הרשמי. לפני סגירה בדוק נתונים, תשלומים, שחזור ותלויות. שינוי כתובת אינו מבטל בהכרח חיבורים קיימים."))+'</div>'+
       '<label class="row"><input type="checkbox" id="ipVerified"><span>'+esc(T("J’ai confirmé l’action dans le service (obligatoire pour « Terminé » ou « Demande envoyée »).","אישרתי את הפעולה בשירות (נדרש להשלמה או בקשה שנשלחה)."))+'</span></label>'+
-      '<div id="identityFormError" class="muted" role="alert"></div><div class="row"><button class="primary" type="submit">'+esc(T("Enregistrer","שמור"))+'</button><button type="button" data-identity-modal="draft">'+esc(T("Copier un modèle de demande","העתק נוסח בקשה"))+'</button>'+cancel()+'</div></form>');
+      '<div id="identityFormError" class="muted" role="alert"></div><div class="row"><button class="primary" type="submit">'+esc(T("Enregistrer","שמור"))+'</button><button type="submit" id="ipSaveNext">'+esc(T("Enregistrer et suivant","שמור והבא"))+'</button><button type="button" data-identity-modal="draft">'+esc(T("Copier un modèle de demande","העתק נוסח בקשה"))+'</button>'+cancel()+'</div></form>');
   }
   function draft(r, action, target) {
     const fr=action==="migrate" ? "Bonjour, je souhaite modifier l’adresse de connexion de mon compte "+r.name+" de "+r.mailbox+" vers "+target+". Merci de m’indiquer la procédure sécurisée, sans demander mon mot de passe." :
@@ -126,28 +161,57 @@
     try{
       if(f.id==="identityAddForm") I.addManual(state,{name:$("#iaName").value,domain:$("#iaDomain").value,mailbox:$("#iaMailbox").value});
       else {
+        if(snapshot()!==editBaseline)throw new Error("changed");
+        const nextState=I.load(localStorage);
+        const following=e.submitter?.id==="ipSaveNext"?A.next(visibleRecords(),f.dataset.record):null;
         const stage=$("#ipStage").value, confirmed=$("#ipVerified").checked;
         if(stage==="requested"&&!confirmed)throw new Error("confirmation");
-        I.plan(state,f.dataset.record,{name:$("#ipName").value,action:$("#ipAction").value,stage,priority:$("#ipPriority").value,target:$("#ipTarget").value,due:$("#ipDue").value,confirmed,authMethod:$("#ipAuthMethod").value,mfa:$("#ipMfa").value,access:$("#ipAccess").value,checks:$$("[data-id-check]:checked").map(el=>el.dataset.idCheck)});
+        I.plan(nextState,f.dataset.record,{name:$("#ipName").value,action:$("#ipAction").value,stage,priority:$("#ipPriority").value,target:$("#ipTarget").value,due:$("#ipDue").value,confirmed,authMethod:$("#ipAuthMethod").value,mfa:$("#ipMfa").value,access:$("#ipAccess").value,checks:$$("[data-id-check]:checked").map(el=>el.dataset.idCheck)});
+        safeCommit(nextState,editBaseline);
+        notice=T("Inventaire enregistré localement.","הרשימה נשמרה מקומית.");error=false;
+        closeModal();renderIdentity();
+        if(following && visibleRecords().some(r=>r.id===following.id&&I.pending(r)))editModal(following.id);
+        return;
       }
       if(persist()){notice=T("Inventaire enregistré localement.","הרשימה נשמרה מקומית.");error=false;}
       closeModal();renderIdentity();
     }catch(err){
-      const msg=err.message==="target"?T("Indique une nouvelle adresse différente de l’adresse actuelle.","הזן כתובת חדשה שונה מהכתובת הנוכחית."):err.message==="confirmation"?T("Confirme que tu as effectué l’action avant de la marquer terminée ou envoyée.","אשר שביצעת את הפעולה לפני סימון כהושלמה או נשלחה."):T("Vérifie le domaine, l’adresse et la cohérence de l’action avec son état.","בדוק את הדומיין, הכתובת וההתאמה בין הפעולה למצב.");
+      const msg=err.message==="billing"?T("Vérifie l’abonnement et la facturation avant de marquer la résiliation terminée.","בדוק את המנוי והחיוב לפני סימון הביטול כהושלם."):err.message==="changed"?T("Inventaire modifié dans un autre onglet. Ferme cette fenêtre et recharge la page.","הרשימה השתנתה בלשונית אחרת. סגור ורענן את הדף."):err.name==="QuotaExceededError"||err.name==="SecurityError"?T("Stockage local indisponible : rien n’a été enregistré.","האחסון המקומי אינו זמין: לא נשמר דבר."):err.message==="target"?T("Indique une nouvelle adresse différente de l’adresse actuelle.","הזן כתובת חדשה שונה מהכתובת הנוכחית."):err.message==="confirmation"?T("Confirme que tu as effectué l’action avant de la marquer terminée ou envoyée.","אשר שביצעת את הפעולה לפני סימון כהושלמה או נשלחה."):T("Vérifie le domaine, l’adresse et la cohérence de l’action avec son état.","בדוק את הדומיין, הכתובת וההתאמה בין הפעולה למצב.");
       formError(msg);
     }
   });
+  function showBillingDraft(button,message){
+    if(!button.isConnected)return;
+    let text=button.parentElement.querySelector("textarea");
+    if(!text){text=document.createElement("textarea");text.readOnly=true;text.rows=5;text.setAttribute("aria-label",T("Modèle à copier","נוסח להעתקה"));button.parentElement.append(text);}
+    text.value=message;text.focus();text.select();
+  }
   document.addEventListener("click",e=>{
+    const groupEdit=e.target.closest("[data-identity-group-edit]");
+    if(groupEdit&&!busy){editModal(groupEdit.dataset.identityGroupEdit);return;}
     const b=e.target.closest("[data-identity-modal]"); if(!b)return;
+    if(b.dataset.identityModal==="billing-draft"){
+      const form=$("#identityPlanForm"), r=form&&state.records[form.dataset.record];if(!r)return;
+      const message=T("Bonjour, pouvez-vous confirmer si mon compte "+r.name+" est associé à un abonnement actif, sa date de renouvellement et les conséquences d’une résiliation sans suppression du compte ? Ceci est une demande d’information uniquement, sans autorisation de modifier ou résilier mon abonnement.","שלום, האם לחשבון "+r.name+" יש מנוי פעיל, מה מועד החידוש ומה השלכות ביטול המנוי ללא מחיקת החשבון? זו בקשת מידע בלבד, ללא אישור שינוי או ביטול.");
+      if(navigator.clipboard?.writeText)navigator.clipboard.writeText(message).then(()=>toast(T("Copié","הועתק"))).catch(()=>showBillingDraft(b,message));
+      else showBillingDraft(b,message);
+      return;
+    }
     if(b.dataset.identityModal==="close"){batch=null;closeModal();return;}
     if(b.dataset.identityModal==="clear"){if(busy)return;resetImport();selected.clear();batch=null;state=I.fresh();persist();closeModal();renderIdentity();return;}
     if(b.dataset.identityModal==="draft"){
       const form=$("#identityPlanForm"),r=form&&state.records[form.dataset.record];if(!r)return;
       const a=$("#ipAction").value,t=I.normalizeMailbox($("#ipTarget").value);
-      if(!["migrate","delete"].includes(a)){formError(T("Choisis une migration ou une fermeture pour préparer une demande.","בחר העברה או סגירה להכנת בקשה."));return;}
+      if(a==="cancelSubscription"){$("#ipGuide details").open=true;$("#ipGuide [data-identity-modal=billing-draft]").click();return;}
+      if(!["migrate","delete"].includes(a)){formError(T("Choisis une migration, une résiliation ou une fermeture pour préparer une demande.","בחר העברה, ביטול מנוי או סגירה להכנת בקשה."));return;}
       if(a==="migrate"&&(!t||t===r.mailbox)){formError(T("Indique une adresse de migration valide et différente.","הזן כתובת חדשה תקינה ושונה."));return;}
       copy(draft(r,a,t));
     }
+  });
+  document.addEventListener("change",e=>{
+    if(e.target.id!=="ipAction")return;
+    const form=$("#identityPlanForm"),r=form&&state.records[form.dataset.record];
+    if(r)$("#ipGuide").innerHTML=guidePanel(r,e.target.value);
   });
   $("#identityRows").addEventListener("click",e=>{const b=e.target.closest("[data-identity-edit]");if(b&&!busy)editModal(b.dataset.identityEdit);});
   $("#identityQuery").addEventListener("input",rows);

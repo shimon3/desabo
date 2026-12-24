@@ -75,12 +75,21 @@
     <div class="stats inner identity-stats">
       <div class="stat"><b id="identityTotal">0</b><span data-he="חשבונות אפשריים או מאומתים">Dossiers repérés</span></div>
       <div class="stat"><b id="identityReview">0</b><span data-he="לאימות">À confirmer</span></div>
-      <div class="stat"><b id="identityPending">0</b><span data-he="לאבטחה, העברה או סגירה">À traiter</span></div>
+      <div class="stat"><b id="identityPending">0</b><span data-he="לאבטחה, העברה, ביטול מנוי או סגירה">À traiter</span></div>
       <div class="stat good"><b id="identityDone">0</b><span data-he="הושלמו ידנית">Terminés manuellement</span></div>
     </div>
     <div class="card">
       <h2 data-he="מעקב חשבונות">Inventaire et plan d'action</h2>
       <div id="identityReminders" role="status"></div>
+      <div class="identity-assist-panel">
+        <h3 data-he="טיפול מודרך">Traitement assisté</h3>
+        <p class="muted small" data-he="פתח רשומות לפי הסינון. קישורים ומדריכים ידועים בלבד; אין שינוי אוטומטי בשירותים.">Ouvre les dossiers de la vue un par un. Liens et guides connus uniquement ; aucune action externe automatique.</p>
+        <div class="row">
+          <button type="button" class="primary" id="identityNext" data-he="פתח את הרשומה הבאה">Ouvrir le prochain dossier</button>
+          <button type="button" id="identityGroups" data-he="בדוק קבוצות אפשריות">Examiner les groupes possibles</button>
+          <span id="identityAssistCount" class="muted small" role="status"></span>
+        </div>
+      </div>
       <div class="identity-import-panel">
         <h3 data-he="ייבוא המלצות CSV">Importer les recommandations CSV</h3>
         <p class="muted small" data-he="רק המלצות לרשומות מקומיות תואמות. אין שינוי חשבונות או החלטות קיימות.">Seules les recommandations de dossiers locaux correspondants sont importées. Aucune décision existante ni aucun compte externe n'est modifié.</p>
@@ -434,6 +443,7 @@
 <script src="mail.js"></script>
 <script src="identity-gmail.js"></script>
 <script src="identity-import.js"></script>
+<script src="identity-assist.js"></script>
 <script src="identity-ui.js"></script>
 <script src="views.js"></script>
 </body>
